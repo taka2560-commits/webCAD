@@ -1,6 +1,6 @@
 # Antigravity Web CAD
 
-**現在のバージョン: v5.60.2（2026年12月6日リリース）**
+**現在のバージョン: v5.61（2026年12月6日リリース）**
 
 [![CI](https://github.com/taka2560-commits/webCAD/actions/workflows/ci.yml/badge.svg)](https://github.com/taka2560-commits/webCAD/actions/workflows/ci.yml)
 
@@ -239,7 +239,7 @@ npm run check        # lint → テスト（計算ゲートを含む）→ 品�
   | ファイル | 役割 |
   |---|---|
   | `cad-errors.js` | 未捕捉エラーの記録・通知（最初に読み込む） |
-  | `cad-theme.js` | デザイン色（標準と暗い5種）。head で読み、`<html>` に CSS の変数を書く（起動のときから色がちらつかない） |
+  | `cad-theme.js` | デザイン色（標準と暗い8種）。head で読み、`<html>` に CSS の変数を書く（起動のときから色がちらつかない） |
   | `cad-text-parse.js` | DXF文字列のデコード・MTEXT書式の除去 |
   | `cad-dimension.js` | 寸法（6種類）の作成・描画・編集、基点測定の表示 |
   | `cad-io.js` | DXF/DWG の読み込み・書き出し、ファイル選択 |
@@ -484,7 +484,7 @@ npm run check        # lint → テスト（計算ゲートを含む）→ 品�
   * 相対入力の符号つきの欄から inputmode="decimal" を外した（iPhone でマイナス）。PDF・写真台帳の二度押しを受け付けない。読めなかった地図のタイルを30秒後・online で読み直す。
 
 * **2026-09-27: バージョン5.18（デザイン色）** 🎨
-  * オプションの「デザイン色」: 標準＋暗い配色5つ（UI 配色チートシートの 09・17〜20）。public/cad-theme.js が BASE・MAIN・ACCENT から CSS の変数を作って `<html>` に書く（head で読み込み、保存した配色を最初の表示の前に付ける）。
+  * オプションの「デザイン色」: 標準＋暗い配色8つ（UI 配色チートシートの 09・17〜20 と、v5.61 で足した SAFETY ORANGE・GRAPHITE・ROSE SIGNAL）。public/cad-theme.js が BASE・MAIN・ACCENT から CSS の変数を作って `<html>` に書く（head で読み込み、保存した配色を最初の表示の前に付ける）。
   * 地・ボタン・選択の色を変数にした（--float-rgb・--btn-fill・--btn-glass・--hl-rgb・--brand など。標準の値は以前の色と同じ）。役割の色と図面の色は変えない。WCS の表示は --coord-color。
   * オプションで背景色を選ぶと、ほかの切り替えボタンの選択まで外れていたのを直した。
 

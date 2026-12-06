@@ -71,10 +71,15 @@ describe('デザイン色', () => {
         assert.deepEqual(app.errors(), []);
     });
 
-    it('オプションに6つの見本があり、押すと配色が変わって端末に覚える。初期値に戻すと標準', () => {
+    it('オプションに9つの見本があり、押すと配色が変わって端末に覚える。初期値に戻すと標準', () => {
         app.eval('showOptionsPanel()');
         const sw = app.val(`[...document.querySelectorAll('.opt-theme-btn')].map(b => [b.dataset.key, b.classList.contains('active'), b.getAttribute('aria-pressed')])`);
-        assert.deepEqual(sw.map((s) => s[0]), ['std', 'gold', 'blue', 'mint', 'violet', 'lime']);
+        assert.deepEqual(sw.map((s) => s[0]), ['std', 'gold', 'blue', 'mint', 'violet', 'lime', 'orange', 'graphite', 'rose']);
+        // v5.61 で足した3色。見本の下の言葉は、スマホの幅（3列）で切れない長さ（7字まで）
+        assert.match(app.eval(`document.querySelector('.opt-theme-btn[data-key="orange"]').textContent`), /SAFETY ORANGE.*現場・安全/);
+        assert.match(app.eval(`document.querySelector('.opt-theme-btn[data-key="graphite"]').textContent`), /GRAPHITE.*図面が主役/);
+        assert.match(app.eval(`document.querySelector('.opt-theme-btn[data-key="rose"]').textContent`), /ROSE SIGNAL.*鮮やか・明快/);
+        assert.deepEqual([...app.val(`cadTheme.list.filter((t) => t.words.length > 7).map((t) => t.key)`)], []);
         assert.deepEqual(sw.filter((s) => s[1]).map((s) => s[0]), ['std']);
         assert.equal(app.eval(`document.querySelector('.opt-theme-btn[data-key="std"]').getAttribute('aria-pressed')`), 'true');
         assert.match(app.eval(`document.querySelector('.opt-theme-btn[data-key="gold"]').textContent`), /GOLD STANDARD.*高級感/);
@@ -108,7 +113,7 @@ describe('デザイン色', () => {
     it('どの配色も、文字・薄い文字・赤・使っている道具の読みやすさは標準以上（図面の背景が黒・グレー・白のどれでも）。ボタンの上も基準以上', () => {
         const std = readability({ '--panel-bg': rootVar('--panel-bg'), '--btn-fill': rootVar('--btn-fill'), '--highlight-color': rootVar('--highlight-color'), '--brand': rootVar('--brand') });
         const keys = app.val(`cadTheme.list.map(t => t.key)`).filter((k) => k !== 'std');
-        assert.equal(keys.length, 5);
+        assert.equal(keys.length, 8);
         for (const k of keys) {
             const r = readability(app.val(`cadTheme.tokens('${k}')`));
             for (const name of Object.keys(CANVAS)) {
@@ -140,7 +145,7 @@ describe('デザイン色', () => {
         const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
         assert.match(html, /body\.outdoor-mode \{\s*--panel-bg: var\(--panel-bg-outdoor\);/);
         assert.equal(rootVar('--panel-bg-outdoor'), 'rgba(10,12,16,0.97)');
-        for (const k of ['gold', 'blue', 'mint', 'violet', 'lime']) {
+        for (const k of ['gold', 'blue', 'mint', 'violet', 'lime', 'orange', 'graphite', 'rose']) {
             const v = rgbOf(app.val(`cadTheme.tokens('${k}')['--panel-bg-outdoor']`));
             assert.ok(v[3] >= 0.97, `${k} は不透明に近い`);
         }

@@ -1,5 +1,8 @@
 // ===== Web CAD デザイン色（画面の部品の配色） =====
-// cad-theme.js - オプション「デザイン色」。標準（今までの色）と、暗い配色5種（UI の配色チートシートの 09・17〜20）
+// cad-theme.js - オプション「デザイン色」。標準（今までの色）と、暗い配色8種。
+//   初めの5種は UI の配色チートシートの 09・17〜20。v5.61 で足した3種は、配色集（ui-ux-pro-max の colors.csv）の暗い配色から、
+//   初めの5種と色相が重ならないもの: 建設の「安全のオレンジ」・写真スタジオの「黒と白」・動画編集の「暗い地にピンク」。
+//   ボタンの色（MAIN）は、配色集の主色を暗くして使う（初めの5種と同じ作り）
 //
 // ・配色ごとに BASE（地）・MAIN（ボタン）・ACCENT（選んでいる印）の3色を持ち、CSS の変数の値を作って <html> に書く。
 //   標準は何も書かない（index.html の :root の値＝今までの色）
@@ -18,6 +21,9 @@
         { key: 'mint', name: 'MINT TERMINAL', words: '冷静・クリア', base: '#111D1C', main: '#08715A', accent: '#42F0A4' },
         { key: 'violet', name: 'ULTRAVIOLET', words: '未来感・創造性', base: '#171423', main: '#622CC1', accent: '#C58AFF' },
         { key: 'lime', name: 'LIME SYSTEM', words: '実験的・鋭さ', base: '#151A14', main: '#486E16', accent: '#B6F52A' },
+        { key: 'orange', name: 'SAFETY ORANGE', words: '現場・安全', base: '#1C1917', main: '#9A3412', accent: '#FB923C' },
+        { key: 'graphite', name: 'GRAPHITE', words: '図面が主役', base: '#0C0C0D', main: '#3F3F46', accent: '#F8FAFC' },
+        { key: 'rose', name: 'ROSE SIGNAL', words: '鮮やか・明快', base: '#0F172A', main: '#9D174D', accent: '#F472B6' },
     ];
     LIST.forEach((t) => { if (!t.chips) t.chips = [t.base, t.main, t.accent]; });
     // 配色で書き換える変数（標準に戻すときに消す）
