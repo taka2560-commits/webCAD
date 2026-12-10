@@ -307,6 +307,7 @@ function alignBarSync() {
     const ub = document.getElementById('line-undo-btn');
     if(!ub) return;
     if(typeof _isLineMode === 'function' && (_isLineMode(cmdState.mode) || cmdState.mode === 'WAITING_PLINE_NEXT')) return; // 線分・ポリラインの途中は、そちらが決める
+    if(cmdState.mode === 'WAITING_DIMCOGO_AREA') return; // 求積の点を順番に指定している途中も（cad-cogo-ui.js）
     const want = _alignPicking() && (!!_align.sel || _align.hist.length > 0);
     if((ub.style.display !== 'none') === want) return;
     ub.style.display = want ? '' : 'none';

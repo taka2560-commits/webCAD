@@ -524,7 +524,11 @@ function fileAcceptFor(accept) { return isAppleTouchDevice() ? '' : accept; }
 function addCommandLog(t) { const d=document.createElement('div'); d.textContent=(typeof cadMaskSecrets === 'function') ? cadMaskSecrets(t) : t; /* キーに見える文字は隠す（cad-errors.js） */ commandLog.appendChild(d); commandLog.scrollTop=commandLog.scrollHeight; }
 function setPrompt(t) { document.getElementById('command-prompt').textContent=t; updateCommandPill(); if(typeof guideNotify === 'function') guideNotify('mode'); }
 function resetCommand() {
+    const wasAreaPts = !!cmdState && cmdState.mode === 'WAITING_DIMCOGO_AREA';
     cmdState=_makeCmdState();
+    // 求積の点を順番に指定している途中で段階を離れた（❌終了・右クリック・ほかのコマンド）: その場で、そこまでの点で締める（cad-cogo-ui.js。v5.62。
+    // あとで締めると、そのあいだに選んだ区画・ほかの機能の点の指定と取り違える）
+    if(wasAreaPts && typeof _cogoAreaPtsLeft === 'function') _cogoAreaPtsLeft();
     if(typeof snapToolsReset === 'function') snapToolsReset(); // 次の1点だけの指定・2点の中点を解除
     if(typeof guideNotify === 'function') guideNotify('reset');  // 操作ガイド: コマンドの区切り
     setPrompt('コマンド:'); activeCommandName=''; setActiveTool(null);

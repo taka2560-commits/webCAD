@@ -452,10 +452,13 @@ function _plineBar() {
 }
 // ポリラインの途中で別のコマンドを始めたとき、ポリラインのボタン（⭘ 閉じる・↶ 1つ戻す）を残さない
 function _plineBarCleanup() {
+    // 求積の点を順番に指定している途中で、ほかのコマンドに移った（resetCommand を通らないコマンドもある）: そこまでの点で締める（v5.62）
+    if(cmdState.mode !== 'WAITING_DIMCOGO_AREA' && typeof _cogoAreaPtsLeft === 'function') _cogoAreaPtsLeft();
     if(cmdState.mode === 'WAITING_PLINE_NEXT') return;
     const pc = document.getElementById('pline-close-btn'); if(pc) pc.style.display = 'none';
     const ub = document.getElementById('line-undo-btn');
     if(typeof _alignPicking === 'function' && _alignPicking()) { alignBarSync(); return; } // 張り合わせの点の指定の途中は、張り合わせの側が決める（v5.59.3）
+    if(cmdState.mode === 'WAITING_DIMCOGO_AREA' && typeof _cogoAreaBar === 'function') { _cogoAreaBar(); return; } // 求積の点を順番に指定している途中は、求積の側が決める（v5.62）
     if(ub && !(typeof _isLineMode === 'function' && _isLineMode(cmdState.mode))) ub.style.display = 'none'; // 線分に移ったときは、線分の側が決める
     if(typeof fitPanelAboveActionbar === 'function') fitPanelAboveActionbar();
 }
@@ -697,11 +700,16 @@ function processCommand(cmdText) {
         }
     }
     // WAITING_TEXT_STR was removed
-    if(cmdState.mode === 'WAITING_PLINE_NEXT' || (typeof _alignPicking === 'function' && _alignPicking())) Promise.resolve().then(_plineBarCleanup); // 別のコマンドに移ったら、ポリラインのボタンを片付ける（v5.58.4）
+    if(cmdState.mode === 'WAITING_PLINE_NEXT' || cmdState.mode === 'WAITING_DIMCOGO_AREA' || (typeof _alignPicking === 'function' && _alignPicking())) Promise.resolve().then(_plineBarCleanup); // 別のコマンドに移ったら、ポリラインのボタンを片付ける（v5.58.4）
     if(cmd !== 'U' && cmd !== 'UNDO' && typeof lineBeforeOtherCommand === 'function') lineBeforeOtherCommand(); // 線分の下のバーを片付ける（cad-line.js）
     // 作図・編集のコマンド（鏡像・尺度変更・配列・分割・結合・角の処理）と、その途中で入れる数（倍率・半径など）（cad-edit.js）
     if(typeof processEditCommand === 'function' && processEditCommand(cmd)) return;
     // 閉じるには3点以上（下のバーの「⭘閉じる」と同じ。v5.58.3: 以前は2点でも閉じて、行って戻るだけの「閉じた」ポリラインができていた）
+    // 求積の点を順番に指定している途中の C: 閉じて求積する（ポリラインの C と同じ。円のコマンドにしない。v5.62）
+    if((cmd==='C' || cmd==='CLOSE') && cmdState.mode==='WAITING_DIMCOGO_AREA' && typeof window.cogoAreaPtsFinish === 'function') {
+        if(window.cogoAreaPtsFinish()) return;
+        _cmdInputError('求積には3点以上が要ります'); return false;
+    }
     if(cmd==='C' && cmdState.mode==='WAITING_PLINE_NEXT' && cmdState.points.length>=2) {
         if(cmdState.points.length >= 3) { finishPline(true); return; }
         _cmdInputError('閉じるには3点以上が必要です'); return false;
@@ -870,7 +878,7 @@ function processCommand(cmdText) {
     else if(cmd==='GROUP'||cmd==='G') { window.groupSelection(); }
     else if(cmd==='UNGROUP'||cmd==='EXPLODE'||cmd==='X') { window.explodeSelection(); }
     else if(cmd==='BLOCKS'||cmd==='BLOCK') { window.showBlockManagerPanel(); }
-    else if(cmd==='U'||cmd==='UNDO') { if(!(cmd==='U' && (lineUndoStep() || (typeof alignUndoStep === 'function' && alignUndoStep())))) undo(); } // 線分の途中の U は、最後に引いた線だけ消す（AutoCAD と同じ）
+    else if(cmd==='U'||cmd==='UNDO') { if(!(cmd==='U' && (lineUndoStep() || (typeof alignUndoStep === 'function' && alignUndoStep()) || (typeof cogoAreaUndoStep === 'function' && cogoAreaUndoStep())))) undo(); } // 線分の途中の U は、最後に引いた線だけ消す（AutoCAD と同じ）
     else if(cmd==='REDO') { redo(); }
     else if(cmd==='ZE'||cmd==='ZOOM') { zoomExtents(); }
     else if(cmd==='ZOOMALL'||cmd==='ZA') { zoomExtentsAll(); } // 離れた図形も入れて全体（v5.51）
@@ -917,6 +925,7 @@ function _cmdInputError(msg) {
 // ===== 全画面UI コールバック用関数（アクションバー） =====
 // ポリラインの「⭘閉じる」
 window.plineCloseFromBar = function() {
+    if(cmdState.mode === 'WAITING_DIMCOGO_AREA' && typeof window.cogoAreaPtsFinish === 'function') { window.cogoAreaPtsFinish(); return; } // 求積: 点を順番に指定しているとき（cad-cogo-ui.js）
     if(cmdState.mode !== 'WAITING_PLINE_NEXT') return;
     if(cmdState.points.length >= 3) finishPline(true);
     else if(typeof showToast === 'function') showToast('閉じるには3点以上が必要です');

@@ -103,6 +103,7 @@
         .tool-btn.active .tool-lbl { color:var(--highlight-color); font-weight:700; }
         .tool-icon { font-size:16px;font-weight:700;margin:0;line-height:1; }
         .tool-lbl { font-size:9px;font-weight:600;line-height:1;color:var(--dim);letter-spacing:-0.02em; }
+        .tool-lbl-s, .fav-lbl.fav-lbl-s { font-size:8px; letter-spacing:-0.09em; white-space:nowrap; } /* 5文字の名前（ポリライン）: ボタンの幅に収まるように、少し小さく・詰めて（v5.62） */
         .tool-cmd { display:none; }
         .tool-sep { height:1px;width:32px;background-color:var(--border-color);margin:2px 0;flex-shrink:0; }
         .tool-grp-label { display:none; }
@@ -373,7 +374,7 @@
         .gh-cmds tr.gh-cmd-cat th { color:#aaa; padding-top:8px; }
 
         /* 寸法・測定のアクションバー（画面下の操作ボタン） */
-        #fs-dim-actionbar { width:max-content; max-width:calc(100vw - 16px); flex-wrap:wrap; justify-content:center; }
+        #fs-dim-actionbar { width:max-content; max-width:calc(100vw - 16px); box-sizing:border-box; flex-wrap:wrap; justify-content:center; } /* 余白も幅に入れる: ボタンが4つで2段になるスマホ幅・特大ボタンで、帯が左右に 5px はみ出していた（v5.62） */
         #fs-dim-actionbar button { white-space:nowrap; flex:0 0 auto; }
         /* 通常画面ではステータスバー（座標）の上に出す。重なると測りながら座標が読めないため */
         body:not(.fullscreen-mode) #fs-dim-actionbar { bottom:56px !important; }
@@ -1225,7 +1226,7 @@
     <!-- ツールバー (46pxタッチボタン ＆ ミニツール名表示) -->
     <div id="toolbar" class="glass-panel">
         <button class="tool-btn" onclick="toggleCommand('LINE')" title="線分 (L)"><div class="tool-icon">／</div><span class="tool-lbl">線分</span><div class="tool-cmd">LINE</div></button>
-        <button class="tool-btn" onclick="toggleCommand('PLINE')" title="ポリライン (PL)"><div class="tool-icon">∧</div><span class="tool-lbl">複線</span><div class="tool-cmd">PLINE</div></button>
+        <button class="tool-btn" onclick="toggleCommand('PLINE')" title="ポリライン (PL)"><div class="tool-icon">∧</div><span class="tool-lbl tool-lbl-s">ポリライン</span><div class="tool-cmd">PLINE</div></button>
         <button class="tool-btn" onclick="toggleCommand('RECTANG')" title="長方形 (REC)"><div class="tool-icon">□</div><span class="tool-lbl">四角</span><div class="tool-cmd">RECT</div></button>
         <button class="tool-btn" onclick="toggleCommand('CIRCLE')" title="円 (C)"><div class="tool-icon">◯</div><span class="tool-lbl">円</span><div class="tool-cmd">CIRCLE</div></button>
         <button class="tool-btn" onclick="toggleCommand('ARC')" title="円弧 (A)"><div class="tool-icon">⌒</div><span class="tool-lbl">円弧</span><div class="tool-cmd">ARC</div></button>
@@ -1457,8 +1458,8 @@
         <button id="dim-mode-toggle" onclick="dimToggleMode()" style="background:#444; color:#fff; border:1px solid #666; padding:6px 12px; border-radius:12px; font-size:12px;">📏 直列 (変更)</button>
         <button id="dim-dir-toggle" onclick="dimToggleDir()" style="display:none; background:#444; color:#fff; border:1px solid #666; padding:6px 12px; border-radius:12px; font-size:12px;">⚙ 自動 (X/Y)</button>
         <button id="dim-snap-cycle" onclick="cycleSnapCandidate()" title="重なったスナップの候補を切り替え" style="display:none; background:#444; color:#fff; border:1px solid #666; padding:6px 12px; border-radius:12px; font-size:12px;">⇄</button>
-        <button id="pline-close-btn" onclick="plineCloseFromBar()" title="始点に戻って閉じた形にする" style="display:none; background:#444; color:#fff; border:1px solid #666; padding:6px 12px; border-radius:12px; font-size:12px;">⭘ 閉じる</button>
-        <button id="line-undo-btn" onclick="lineUndoStep()" title="線分: 最後に引いた線を消して、その始点から引き直す（線が無ければ始点を取り消す）。ポリライン: 最後に打った点を取り消す。張り合わせ: 選んだ点・最後の組を取り消す" style="display:none; background:#444; color:#fff; border:1px solid #666; padding:6px 12px; border-radius:12px; font-size:12px;">↶ 1つ戻す</button>
+        <button id="pline-close-btn" onclick="plineCloseFromBar()" title="始点に戻って閉じた形にする（求積の点を順番に指定しているときは、閉じて求積する）" style="display:none; background:#444; color:#fff; border:1px solid #666; padding:6px 12px; border-radius:12px; font-size:12px;">⭘ 閉じる</button>
+        <button id="line-undo-btn" onclick="lineUndoStep()" title="線分: 最後に引いた線を消して、その始点から引き直す（線が無ければ始点を取り消す）。ポリライン: 最後に打った点を取り消す。張り合わせ: 選んだ点・最後の組を取り消す。求積: 最後に指定した点を取り消す" style="display:none; background:#444; color:#fff; border:1px solid #666; padding:6px 12px; border-radius:12px; font-size:12px;">↶ 1つ戻す</button>
         <button id="dim-meas-write" onclick="measureWriteDims()" style="display:none; background:#00ff88; color:#000; border:none; padding:8px 16px; border-radius:16px; font-weight:bold; font-size:14px;">📐 記入</button>
         <button id="dim-meas-base" onclick="measureSetBase()" style="display:none; background:#444; color:#fff; border:1px solid #666; padding:6px 12px; border-radius:12px; font-size:12px;">📍 基点</button>
         <button id="dim-cancel-btn" onclick="issueCommand('CANCEL')" style="background:transparent; color:#ff6b6b; border:1px solid #ff6b6b; padding:6px 12px; border-radius:12px; font-size:12px;">❌ 終了</button>

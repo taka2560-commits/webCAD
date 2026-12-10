@@ -50,11 +50,12 @@ Object.assign(GUIDE_TOURS, {
     cogo: {
         title: '測量計算（求積・逆計算）', sample: true, screen: 'normal',
         onStart: () => {
+            if(typeof cogoAreaPtsDiscard === 'function' && cmdState.mode === 'WAITING_DIMCOGO_AREA') resetCommand(); // 求積の点を指定している途中なら、そこまでで締めてから控える
             const k = { slots: _cogo.slots, area: _cogo.area, tab: _cogo.tab, vals: _cogo.vals };
             Object.assign(_cogo, { slots: {}, area: null, vals: {}, tab: 'area' });
             return k;
         },
-        onEnd: (k) => { if(k) Object.assign(_cogo, k); hidePropertyPanel(); },
+        onEnd: (k) => { if(typeof cogoAreaPtsDiscard === 'function') cogoAreaPtsDiscard(); if(k) Object.assign(_cogo, k); hidePropertyPanel(); }, // 練習の図面で指定した点は、自分の図面に持ち込まない
         steps: [
             { title: 'メニューを開く', text: '上のバーの右端の ☰ を押します。', target: '#btn-top-menu', done: () => _gtMenuOpen() || _gtPanelIs(COGO_TITLE) },
             { title: '🧮 測量計算', text: 'メニューの「🧮 測量計算」を押します。', target: { sel: '#top-menu-modal button[onclick^="showCogoPanel"]' }, done: () => _gtPanelIs(COGO_TITLE) },

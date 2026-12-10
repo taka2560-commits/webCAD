@@ -358,6 +358,48 @@ async function runOne(browser, v, btn, motion) {
     const bulkOut = await page.evaluate(() => { const p = document.getElementById('property-panel').getBoundingClientRect();
         return [...document.querySelectorAll('.lm-bulk button, .lm-bulk input')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > p.right + 1 || r.left < p.left - 1 || e.scrollWidth > e.clientWidth + 2); }).map((e) => e.textContent.trim() || e.id); });
     if (bulkOut.length) fail(run, `画層の色をまとめて変える欄がはみ出しています: ${bulkOut.join(', ')}`);
+    // 求積: 点を順番に指定（v5.62）: パネルのボタンを押せて、指定のあいだ ☑確定・↶ 1つ戻す・⭘ 閉じる・❌終了 が画面の中に並び、⭘ 閉じる で結果のパネルに「ポリラインにする」が出る
+    const ar = await page.evaluate(async () => {
+        const bad = [], n0 = entities.length, u0 = undoStack.length;
+        const inView = (r) => r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1;
+        closePropertyPanel(); resetCommand(); showCogoPanel('area');
+        await new Promise((r) => setTimeout(r, 400));
+        const b = document.getElementById('cogo-area-pts');
+        if (!b) bad.push('「点を順番に指定して求積」のボタンが無い');
+        else {
+            b.scrollIntoView({ block: 'nearest' }); await new Promise((r) => setTimeout(r, 100));
+            const br = b.getBoundingClientRect(), hit = document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2);
+            if (!(hit === b || b.contains(hit))) bad.push(`ボタンが隠れている（${hit && (hit.id || hit.className)}）`);
+            b.click();
+            await new Promise((r) => setTimeout(r, 300));
+            if (cmdState.mode !== 'WAITING_DIMCOGO_AREA') bad.push('点を指定する段階にならない');
+            else {
+                [[200, 200], [260, 200], [260, 240], [200, 240]].forEach(([x, y]) => handlePointInput({ x, y }, true));
+                await new Promise((r) => setTimeout(r, 400));
+                const bar = document.getElementById('fs-dim-actionbar');
+                const btns = ['button[onclick="dimConfirmPoint()"]', '#pline-close-btn', '#line-undo-btn', '#dim-cancel-btn'].map((s) => bar.querySelector(s));
+                btns.forEach((x, i) => { if (!x || getComputedStyle(x).display === 'none' || !inView(x.getBoundingClientRect())) bad.push(`帯のボタン ${i + 1} が出ない・画面の外`); });
+                if (!inView(bar.getBoundingClientRect())) bad.push('帯が画面の外');
+                const ub = document.getElementById('line-undo-btn'); ub.click();
+                if (_cogo.areaPick.pts.length !== 3) bad.push('↶ 1つ戻す で点が戻らない');
+                cogoAreaRedoStep();
+                document.getElementById('pline-close-btn').click();
+                await new Promise((r) => setTimeout(r, 500));
+                const p = document.getElementById('property-panel'), pr = p.getBoundingClientRect();
+                if (p.style.display !== 'flex') bad.push('結果のパネルが出ない');
+                else {
+                    if (!inView(pr)) bad.push('結果のパネルが画面の外');
+                    const pl = document.getElementById('cogo-area-pline');
+                    if (!pl) bad.push('「ポリラインにする」が出ない');
+                    else { const r = pl.getBoundingClientRect(); if (r.right > pr.right + 1 || r.left < pr.left - 1 || pl.scrollWidth > pl.clientWidth + 2) bad.push('「ポリラインにする」がはみ出す'); pl.click(); if (entities.length !== n0 + 1 || !entities[n0].closed) bad.push('ポリラインが描かれない'); }
+                }
+                if (document.getElementById('pline-close-btn').style.display !== 'none' || document.getElementById('line-undo-btn').style.display !== 'none') bad.push('終わっても帯のボタンが残る');
+            }
+        }
+        resetCommand(); closePropertyPanel(); _cogo.area = null; _cogo.areaPick = null; entities.length = n0; undoStack.length = u0; _bumpGeomEpoch(); render();
+        return bad;
+    });
+    if (ar.length) fail(run, `求積（点を順番に）: ${ar.join('・')}`);
     // 種類で絞る（v5.60）: 画層管理のパネルに種類のボタンが収まり、押すとその種類だけになって、上のバーの 👁 に印が付く。「すべて表示」で戻る
     const tv = await page.evaluate(async () => {
         const bad = [], n0 = entities.length, u0 = undoStack.length;

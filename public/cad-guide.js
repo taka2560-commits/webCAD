@@ -598,6 +598,8 @@ const GUIDE_HINTS = [
         { modes: ['MATCH'], text: '座標を決めたい点をタップ（測点に吸い付きます）。そのあと、その点の座標を入れます' },
         { modes: ['LINE'], text: '向きにする線をタップ（タップした側の端が原点、線の向きが横軸になります）' }] },
     // 図面で点を指定する（測量計算・変換・杭打ち・写真のピン・下絵）: 機能ごとに言葉を変える（match: どの機能の指定か）
+    { key: 'COGOAREAPTS', title: '🧮 求積: 点を順番に', prefix: 'WAITING_DIMCOGO_AREA', steps: [
+        { modes: [''], text: { touch: '区画の角を、順番になぞって（緑の記号＝スナップ）☑確定。3点から求積できます。⭘ 閉じる・❌終了 で求積。まちがえたら ↶ 1つ戻す', pc: '区画の角を、順番にクリック（端点・交点・測点に吸い付きます）。3点から求積できます。Enter・⭘ 閉じる で求積。まちがえたら Ctrl+Z' } }] },
     { key: 'HELMPICK', title: '🧮 変換: 図面の点', prefix: 'WAITING_DIMCOGO_', match: () => _guidePickOwner() === 'helm', steps: [
         { modes: ['PT'], text: { touch: '別窓で選んだ点と同じ点を、図面でなぞって（緑の記号＝スナップ）☑確定。やめるときは ❌終了', pc: '別窓で選んだ点と同じ点を、図面でクリック（測点に吸い付きます）。やめるときは Esc' } }] },
     { key: 'ULPICK', title: '🗺 下絵を2点で合わせる', prefix: 'WAITING_DIMCOGO_', match: () => _guidePickOwner() === 'underlay', steps: [

@@ -16,7 +16,7 @@ const FAV_CATS = [['draw', '描く'], ['edit', '直す'], ['dim', '測る・寸�
 // 登録できるコマンド。run が無ければ左のツールバーと同じ toggleCommand、panel はそのパネルの題（開いていれば閉じる・光らせる）
 const FAV_CATALOG = [
     { id: 'LINE', label: '線分', icon: '／', cat: 'draw' },
-    { id: 'PLINE', label: '複線', icon: '∧', cat: 'draw' },
+    { id: 'PLINE', label: 'ポリライン', icon: '∧', cat: 'draw' },
     { id: 'RECTANG', label: '四角', icon: '□', cat: 'draw' },
     { id: 'CIRCLE', label: '円', icon: '◯', cat: 'draw' },
     { id: 'ARC', label: '円弧', icon: '⌒', cat: 'draw' },
@@ -180,7 +180,7 @@ function favRenderBar() {
     bar.querySelector('.fav-list').innerHTML = _fav.items.map((id) => {
         const d = favDef(id);
         return `<button type="button" class="fav-btn" data-id="${d.id}" title="${escapeHtml(d.label)}（${d.id}）">` +
-            `<span class="fav-icon${d.iconFn ? ' fav-icon-txt' : ''}"${d.color ? ` style="color:${d.color}"` : ''}>${escapeHtml(favIcon(d))}</span><span class="fav-lbl">${escapeHtml(d.label)}</span></button>`;
+            `<span class="fav-icon${d.iconFn ? ' fav-icon-txt' : ''}"${d.color ? ` style="color:${d.color}"` : ''}>${escapeHtml(favIcon(d))}</span><span class="fav-lbl${String(d.label).length >= 5 ? ' fav-lbl-s' : ''}">${escapeHtml(d.label)}</span></button>`; // 5文字からは少し小さく（ポリライン。左のツールバーの .tool-lbl-s と同じ）
     }).join('') + '<button type="button" class="fav-btn fav-add" title="お気に入りの登録・並べ替え"><span class="fav-icon">＋</span><span class="fav-lbl">登録</span></button>';
     const show = has && _fav.show;
     bar.style.display = show ? 'flex' : 'none';

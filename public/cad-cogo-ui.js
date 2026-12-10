@@ -8,6 +8,7 @@
 const COGO_TITLE = '🧮 測量計算';
 const COGO_PICK_MODE = 'WAITING_DIMCOGO_PT'; // 「WAITING_DIM」で始まる段階は、指を離しても決まらず ☑確定 で決まる
 const COGO_LOT_MODE = 'WAITING_COGO_LOT';    // 区画はタップで選ぶ
+const COGO_AREA_PTS_MODE = 'WAITING_DIMCOGO_AREA'; // 求積: 区画の角を順番に指定する（1点ずつ ☑確定。v5.62）
 const COGO_TABS = [['area', '求積'], ['inv', '逆計算'], ['pt', '点の追加'], ['int', '交点'], ['helm', '変換']];
 // 点の欄: [説明, 図面の印]
 const COGO_SLOT_LABELS = {
@@ -21,7 +22,8 @@ const _cogo = {
     slots: {},    // 点の欄 → { x, y, name, snapped }（図面の座標）
     vals: {},     // 数値・文字の欄（描き直しても入力が消えないように覚えておく）
     pick: null,   // 点の指定中 { keys: [...], i }
-    area: null,   // 求積の対象 { id, pts: [{ x, y }] }（図面の座標）
+    area: null,   // 求積の対象 { id, pts: [{ x, y }] }（図面の座標）。点を順番に指定した形は id が null（図形が無い）
+    areaPick: null, // 点を順番に指定している途中 { pts: [{ x, y }], redo: [], prev: 始める前の求積の対象 }
     lastName: '', // 最後に追加した点名（次の名前の案に使う）
 };
 
@@ -35,6 +37,7 @@ function _cogoOwner(name) { return COGO_PICK_OWNERS[name] || COGO_PICK_OWNERS.co
 
 // ===== パネル =====
 window.showCogoPanel = function(tab) {
+    _cogoAreaPtsTidy(); // 締めていない点の指定が残っていたら、選んだ区画を見る前に締める
     if(tab) _cogo.tab = tab;
     // 区画を選んでから開いたときは、それを求積の対象にする
     if(_cogo.tab === 'area' && cmdState.mode === 'IDLE' && cmdState.highlightIdx >= 0) _cogoUseEntity(cmdState.highlightIdx);
@@ -42,6 +45,7 @@ window.showCogoPanel = function(tab) {
     render();
 };
 function _cogoRender() {
+    _cogoAreaPtsTidy(); // 点を順番に指定している途中で、ほかのコマンドに移っていたら、そこまでの点で締める
     let body = _cogoSeg(_cogo.tab, COGO_TABS, 'cogoSetTab');
     if(_cogo.tab === 'area') body += _cogoAreaHtml();
     else if(_cogo.tab === 'inv') body += _cogoSlotsHtml();
@@ -56,7 +60,7 @@ function _cogoSeg(cur, list, fn) {
     return `<div class="cogo-seg">${list.map(([k, t]) => `<button class="prop-btn opt-bg-btn ${cur === k ? 'active' : ''}" onclick="${fn}('${k}')">${t}</button>`).join('')}</div>`;
 }
 // タブ・種類を切り替えたら、指定中の点はやめる（見えない欄に点が入らないように）
-function _cogoStopPick() { if(cogoIsPicking()) { _cogo.pick = null; resetCommand(); } }
+function _cogoStopPick() { if(cogoIsPicking()) { _cogo.pick = null; resetCommand(); } _cogoAreaPtsTidy(); }
 window.cogoSetTab = function(t) { _cogoStopPick(); _cogo.tab = t; _cogoRender(); render(); };
 window.cogoSetPtMode = function(m) { _cogoStopPick(); _cogo.ptMode = m; _cogoRender(); render(); };
 window.cogoSetIntMode = function(m) { _cogoStopPick(); _cogo.intMode = m; _cogoRender(); render(); };
@@ -171,6 +175,7 @@ function _cogoStartPick() {
 window.cogoPickLot = function() {
     _cogo.pick = null; // 前の点の指定（ほかの画面のもの）の残りを消す。残っていると、その持ち主のパネルが出た（v5.59.2）
     resetCommand();
+    _cogoAreaPtsTidy();
     cmdState.mode = COGO_LOT_MODE;
     setPrompt('求積する区画をタップ');
     addCommandLog('-> [求積] 区画（閉じたポリライン・長方形）の線か内側をタップしてください');
@@ -178,13 +183,14 @@ window.cogoPickLot = function() {
     _cogoPanelDuringPick();
     render();
 };
-function cogoIsPicking() { return cmdState.mode === COGO_PICK_MODE || cmdState.mode === COGO_LOT_MODE; }
-// ❌終了・Esc で指定をやめたとき: パネルに戻る
+function cogoIsPicking() { return cmdState.mode === COGO_PICK_MODE || cmdState.mode === COGO_LOT_MODE || cmdState.mode === COGO_AREA_PTS_MODE; }
+// ❌終了・Esc で指定をやめたとき: パネルに戻る（求積の点を順番に指定していたら、そこまでの点で求積する。_cogoRender の中で締める）
 function cogoPickCancelled() { const own = _cogoOwner(_cogo.pick && _cogo.pick.owner); _cogo.pick = null; own.render(); render(); }
 
 // 点の入力（cad-command.js の点入力から呼ばれる）。処理したら true
 function handleCogoPointInput(mode, wcs) {
     if(mode === COGO_LOT_MODE) { _cogoLotTapped(); return true; }
+    if(mode === COGO_AREA_PTS_MODE) { _cogoAreaPtInput(wcs); return true; }
     if(mode !== COGO_PICK_MODE) return false;
     const p = _cogo.pick;
     if(!p) { resetCommand(); return true; }
@@ -280,7 +286,9 @@ function _cogoLotTapped() {
 }
 window.cogoChooseLot = function(id) {
     const idx = entityIndexById(isFinite(+id) ? +id : id);
-    if(idx >= 0 && _cogoUseEntity(idx)) { _cogoRender(); render(); }
+    if(idx < 0) return;
+    cogoAreaPtsDiscard(); // 点を順番に指定している途中なら、その指定はやめて、選んだ区画を対象にする（区画名が混ざらないように）
+    if(_cogoUseEntity(idx)) { _cogoRender(); render(); }
 };
 // 求積の計算（図形が動いた・変わったときは今の形で計算し直す）
 function _cogoAreaData() {
@@ -299,12 +307,19 @@ function _cogoAreaTitle() { return String(_cogo.vals.areaTitle || '').trim(); }
 function _cogoAreaHtml() {
     const lots = _cogoLotList();
     let h = '<button class="prop-btn" style="margin-top:0;" onclick="cogoPickLot()">👆 求積する区画をタップ</button>';
+    // 点を順番に指定して求積（区画の線が閉じていない・線がばらばらの図面でも求められる。v5.62）
+    const ap = _cogo.areaPick;
+    h += ap
+        ? `<div class="cogo-btns"><button class="prop-btn" id="cogo-area-finish" onclick="cogoAreaPtsFinish()" ${ap.pts.length >= 3 ? '' : 'disabled'}>⭘ ここまでで求積（${ap.pts.length}点）</button>` +
+            `<button class="prop-btn btn-sub" onclick="cogoAreaUndoStep()" ${ap.pts.length ? '' : 'disabled'}>↶ 1つ戻す</button></div>` +
+            _cogoNote('区画の角を、順番に指定しています（図面でなぞって ☑確定。PC はクリック）。3点から求積できます。初めの点をもう一度指定する・⭘ 閉じる・❌終了 で求積します。')
+        : '<button class="prop-btn btn-sub" id="cogo-area-pts" onclick="cogoPickAreaPoints()" title="区画の角を順番に指定して、面積を求める（線が閉じていない図面でも）">📍 点を順番に指定して求積</button>';
     if(lots.length) {
         const cur = _cogo.area ? _cogo.area.id : null;
         h += `<select class="prop-val" onchange="cogoChooseLot(this.value)"><option value="">区画から選ぶ（${lots.length}）</option>` +
             lots.slice(0, 500).map((l) => `<option value="${escapeHtml(String(l.id))}" ${l.id === cur ? 'selected' : ''}>${escapeHtml(l.name)}</option>`).join('') + '</select>';
     }
-    if(!_cogo.area) return h + _cogoNote('閉じたポリライン・長方形・SIMA の区画を選ぶと、座標法で面積を計算します。区画の線が無いときは、複線（ポリライン）で測点をなぞって閉じてください。');
+    if(!_cogo.area) return h + (ap ? '' : _cogoNote('閉じたポリライン・長方形・SIMA の区画を選ぶと、座標法で面積を計算します。区画の線が閉じていない・線がばらばらのときは、「📍 点を順番に指定して求積」で、区画の角を順番に指定してください。'));
     h += `<div class="prop-row cogo-row"><div class="prop-label cogo-label">区画名</div><input class="prop-val" type="text" autocomplete="off" value="${escapeHtml(_cogoAreaTitle())}" oninput="cogoValInput('areaTitle', this.value)" style="min-width:0;"></div>`;
     h += `<div class="prop-row cogo-row"><div class="prop-label cogo-label">地積の端数</div><select class="prop-val" onchange="cogoSetLandMode(this.value)" style="min-width:0;">
         <option value="cm" ${_cogo.landMode === 'cm' ? 'selected' : ''}>0.01㎡未満を切り捨て</option>
@@ -326,9 +341,171 @@ function _cogoAreaResultHtml() {
         <button class="prop-btn" onclick="cogoPlaceAreaTable()">📋 求積表を図面に置く</button>
         <button class="prop-btn btn-sub" onclick="cogoWriteSides()">📏 辺長を記入</button>
         <button class="prop-btn btn-sub" onclick="cogoWriteArea()">㎡ 面積を記入</button>
-        <button class="prop-btn btn-sub" onclick="cogoExportAreaCsv()">📄 CSV出力</button></div>`;
+        <button class="prop-btn btn-sub" onclick="cogoExportAreaCsv()">📄 CSV出力</button>` +
+        // 点を順番に指定した形（図形が無い）は、閉じたポリラインとして図面に描ける
+        ((_cogoAreaIsPicked() && !_cogo.areaPick) ? '<button class="prop-btn btn-sub" id="cogo-area-pline" onclick="cogoAreaToPline()" title="指定した点をつないだ閉じたポリラインを、今の画層に描く（区画名を入れてあれば、区画の名前にする）">⬡ ポリラインにする</button>' : '') + '</div>';
+    if(_cogoAreaIsPicked() && !_cogo.areaPick) h += _cogoNote('点を順番に指定した形です（図面には、まだ線を描いていません）。「⬡ ポリラインにする」で、閉じたポリラインとして図面に残せます。');
     return h;
 }
+// 求積の対象が、点を順番に指定した形か（もとになる図形が無い）
+function _cogoAreaIsPicked() { const a = _cogo.area; return !!a && (a.id === undefined || a.id === null || entityIndexById(a.id) < 0) && !!a.picked; }
+
+// ===== 求積: 点を順番に指定する（v5.62） =====
+// 区画の角を1点ずつ指定する（図面のスナップ。タッチはなぞって ☑確定）。3点から求積でき、指定のたびに結果が変わる。
+// 終わり方: 初めの点をもう一度指定する・帯の「⭘ 閉じる」・❌終了・Esc・Enter（どれも、そこまでの点で求積する。ポリラインの終わり方と同じ）
+window.cogoPickAreaPoints = function() {
+    _cogo.pick = null;
+    resetCommand();
+    _cogoAreaPtsTidy();
+    _cogo.tab = 'area';
+    _cogo.areaPick = { pts: [], redo: [], prev: _cogo.area, prevTitle: _cogo.vals.areaTitle || '' };
+    _cogo.area = null;
+    _cogo.vals.areaTitle = ''; // 新しい形（区画名は、指定の途中でも入れられる）
+    cmdState.mode = COGO_AREA_PTS_MODE;
+    addCommandLog('-> [求積] 区画の角を、順番に指定してください（3点から求積。初めの点をもう一度・⭘ 閉じる・❌終了 で求積します）');
+    if(typeof showToast === 'function') showToast('区画の角を、順番に指定してください（3点から求積。⭘ 閉じる・❌終了 で求積します）', 3600);
+    _cogoShowBar(true);
+    _cogoAreaStep();
+    return true;
+};
+// 指定が1つ進んだ・戻ったあと: 途中の形を求積の対象にし（3点から）、案内・帯のボタン・パネル・図面を合わせる
+function _cogoAreaStep() {
+    const ap = _cogo.areaPick;
+    if(!ap) return;
+    const n = ap.pts.length;
+    _cogo.area = n >= 3 ? { id: null, picked: true, pts: ap.pts.map((p) => ({ x: p.x, y: p.y })) } : null;
+    // いまの面積と、辺の交わり（重ねる表示で使う。マウスが動くたびには計算しない）
+    const d = n >= 3 ? _cogoAreaData() : null, was = !!ap.twisted;
+    ap.areaText = d ? `${cogoFix(d.t.area, 3)}㎡` : '';
+    ap.twisted = !!(d && d.twisted);
+    if(ap.twisted && !was && typeof showToast === 'function') showToast('⚠ 辺が交わっています。点の順番を確かめてください（↶ 1つ戻す で直せます）', 3200);
+    setPrompt(`求積: ${n + 1}点目をなぞって ☑確定` + (n >= 3 ? '（⭘ 閉じる・❌終了 で求積）' : '（3点から求積できます）'));
+    _cogoAreaBar();
+    _cogoPanelDuringPick();
+    render();
+}
+// 帯のボタン（ポリラインと同じ ⭘ 閉じる・↶ 1つ戻す を使う）
+function _cogoAreaBar() {
+    const on = cmdState.mode === COGO_AREA_PTS_MODE && !!_cogo.areaPick, n = on ? _cogo.areaPick.pts.length : 0;
+    const pc = document.getElementById('pline-close-btn'), ub = document.getElementById('line-undo-btn');
+    if(pc) pc.style.display = (on && n >= 3) ? '' : 'none';
+    if(ub) ub.style.display = (on && n >= 1) ? '' : 'none';
+    if(typeof fitPanelAboveActionbar === 'function') fitPanelAboveActionbar();
+}
+// 点の入力。同じ点を続けて指定しても増やさない（☑確定 の二度押し）。初めの点をもう一度指定したら、閉じて求積する
+function _cogoAreaPtInput(wcs) {
+    const ap = _cogo.areaPick;
+    if(!ap) { resetCommand(); return; }
+    if(!wcs || !isFinite(wcs.x) || !isFinite(wcs.y)) return;
+    const tol = 1e-9 * (Math.abs(wcs.x) + Math.abs(wcs.y) + 1), same = (p) => Math.abs(p.x - wcs.x) <= tol && Math.abs(p.y - wcs.y) <= tol;
+    const n = ap.pts.length;
+    if(n >= 3 && same(ap.pts[0])) { window.cogoAreaPtsFinish(); return; }
+    if(ap.pts.some(same)) { if(typeof showToast === 'function') showToast(n && same(ap.pts[n - 1]) ? '同じ点です。次の角を指定してください' : 'その点は、もう指定しています', 2200); return; }
+    ap.pts.push({ x: wcs.x, y: wcs.y });
+    ap.redo = [];
+    const sv = wcsToSurvey(wcs.x, wcs.y), name = cogoPointNameAt(wcs.x, wcs.y);
+    const snapped = typeof snapActive === 'function' && snapActive() && Math.abs(snapResult.wcsX - wcs.x) < 1e-9 && Math.abs(snapResult.wcsY - wcs.y) < 1e-9;
+    addCommandLog(`-> [求積] ${ap.pts.length}点目: ${name || '(点名なし)'} X ${cogoFix(sv.X, 3)} Y ${cogoFix(sv.Y, 3)}${snapped || name ? '' : '（スナップなし）'}`);
+    if(navigator.vibrate) navigator.vibrate(20);
+    _cogoAreaStep();
+}
+// ↶ 1つ戻す（帯・パネル・コマンド U・Ctrl+Z）・やり直す（Ctrl+Y）。処理したら true（図面の ↩ はしない）
+function cogoAreaUndoStep() {
+    const ap = _cogo.areaPick;
+    if(cmdState.mode !== COGO_AREA_PTS_MODE || !ap) return false;
+    if(!ap.pts.length) { if(typeof notify === 'function') notify('戻せる点はありません', 1800); return true; }
+    ap.redo.push(ap.pts.pop());
+    addCommandLog(`-> [求積] 最後の点を取り消しました（${ap.pts.length}点）`);
+    if(typeof showToast === 'function') showToast(`↶ 最後の点を取り消しました（${ap.pts.length}点）`, 1500);
+    _cogoAreaStep();
+    return true;
+}
+function cogoAreaRedoStep() {
+    const ap = _cogo.areaPick;
+    if(cmdState.mode !== COGO_AREA_PTS_MODE || !ap) return false;
+    if(!ap.redo.length) { if(typeof notify === 'function') notify('やり直せる点はありません', 1800); return true; }
+    ap.pts.push(ap.redo.pop());
+    addCommandLog(`-> [求積] 取り消した点を戻しました（${ap.pts.length}点）`);
+    _cogoAreaStep();
+    return true;
+}
+window.cogoAreaUndoStep = cogoAreaUndoStep;
+window.cogoAreaRedoStep = cogoAreaRedoStep;
+// 指定を締める（そこまでの点で求積の対象を決める）。3点より少なければ、始める前の対象に戻す。締めたら true
+function _cogoAreaPtsClose() {
+    const ap = _cogo.areaPick;
+    if(!ap) return false;
+    _cogo.areaPick = null;
+    const n = ap.pts.length;
+    if(n >= 3) {
+        _cogo.area = { id: null, picked: true, pts: ap.pts.map((p) => ({ x: p.x, y: p.y })) };
+        const d = _cogoAreaData();
+        if(d) addCommandLog(`-> [求積] ${n}点で求積しました: 面積 ${cogoFix(d.t.area, 6)}㎡（地積 ${cogoLandArea(d.t.area, _cogo.landMode)}㎡）` + (d.twisted ? '。⚠ 辺が交わっています（点の順番を確かめてください）' : ''));
+    } else {
+        _cogo.area = ap.prev || null;
+        _cogo.vals.areaTitle = ap.prevTitle || '';
+        if(n && typeof showToast === 'function') showToast('3点より少ないので、求積しませんでした', 2500);
+    }
+    _cogoAreaBar();
+    return true;
+}
+// 段階を離れたその場で締める（cad-core.js の resetCommand から）。測量計算のパネルが出ていれば（PC）、途中の表示を結果に描き直す
+// （コマンドを片付けている途中なので、描き直しはあとで）
+function _cogoPanelShown() {
+    const p = document.getElementById('property-panel'), t = document.getElementById('property-panel-title');
+    return !!(p && p.style.display === 'flex' && t && t.textContent === COGO_TITLE);
+}
+function _cogoAreaPtsLeft() {
+    if(!_cogoAreaPtsClose()) return;
+    Promise.resolve().then(() => { if(!_cogo.areaPick && _cogoPanelShown()) _cogoRender(); });
+}
+// 指定している途中の点を捨てる（一覧から区画を選んだ・練習ツアーを終えた）。求積の対象は変えない
+function cogoAreaPtsDiscard() {
+    if(!_cogo.areaPick) return false;
+    const prev = _cogo.areaPick;
+    _cogo.areaPick = null;
+    _cogo.area = prev.prev || null;
+    _cogo.vals.areaTitle = prev.prevTitle || '';
+    if(cmdState.mode === COGO_AREA_PTS_MODE) resetCommand();
+    _cogoAreaBar();
+    return true;
+}
+// 点の指定の段階でなくなっていたら（❌終了・Esc・ほかのコマンドを始めた）、そこまでの点で締める
+function _cogoAreaPtsTidy() { if(_cogo.areaPick && cmdState.mode !== COGO_AREA_PTS_MODE) _cogoAreaPtsClose(); }
+// ⭘ 閉じる・パネルの「ここまでで求積」・Enter・初めの点をもう一度
+window.cogoAreaPtsFinish = function() {
+    const ap = _cogo.areaPick;
+    if(!ap) return false;
+    if(cmdState.mode !== COGO_AREA_PTS_MODE) { _cogoAreaPtsClose(); _cogoRender(); render(); return true; } // 段階が変わっていても、残っていれば締めて描き直す
+    if(ap.pts.length < 3) { if(typeof showToast === 'function') showToast('求積には、3点以上が要ります'); return false; }
+    resetCommand();
+    _cogoAreaPtsClose();
+    _cogo.tab = 'area';
+    _cogoRender();
+    render();
+    return true;
+};
+// ⬡ ポリラインにする: 点を順番に指定した形を、閉じたポリラインとして今の画層に描く（↩ 1回分）。そのあとの求積は、その図形を見る
+window.cogoAreaToPline = function() {
+    const a = _cogo.area;
+    if(!a || !_cogoAreaIsPicked() || _cogo.areaPick || !a.pts || a.pts.length < 3) return false;
+    if(cmdState.mode !== 'IDLE') resetCommand();
+    saveUndo();
+    const e = { type: 'PLINE', layer: currentLayerIndex, color: null, closed: true, points: a.pts.map((p) => ({ x: p.x, y: p.y })) };
+    const title = _cogoAreaTitle();
+    if(title) e.lotName = title; // 区画名を入れてあれば、区画として扱う（「区画から選ぶ」・SIMA の区画に出る）
+    entities.push(e);
+    ensureEntityIds(); _bumpGeomEpoch();
+    if(typeof scheduleAutoSave === 'function') scheduleAutoSave();
+    a.id = e.id; // picked は残す（↩ でポリラインが消えたら、また「⬡ ポリラインにする」を出す）
+    const ln = layers[currentLayerIndex] ? layers[currentLayerIndex].name : '';
+    addCommandLog(`-> [求積] 指定した ${a.pts.length}点を、閉じたポリラインにしました（画層「${ln}」${title ? '・区画名「' + title + '」' : ''}）`);
+    const off = !!layers[currentLayerIndex] && layers[currentLayerIndex].visible === false;
+    if(typeof showToast === 'function') showToast(`閉じたポリラインを描きました（${a.pts.length}点・画層「${ln}」）` + (off ? '。この画層は非表示なので、いまは見えません' : ''), off ? 4000 : 2800);
+    _cogoRender();
+    render();
+    return true;
+};
 function _cogoBounds(pts) {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     pts.forEach((p) => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); });
@@ -527,6 +704,27 @@ function drawCogoOverlay() {
     const c = _cogo.tab === 'area' || _cogo.tab === 'helm' ? {} : _cogoCompute(), cyan = '#00ffff', green = '#00ff88'; // 変換の重ね表示は drawHelmOverlay
     ctx.save();
     ctx.lineWidth = 1.5;
+    // 求積: 点を順番に指定している途中（指定した点をつなぐ線・番号・閉じる線の見込み・いまの面積）
+    if(_cogo.areaPick && cmdState.mode === COGO_AREA_PTS_MODE) {
+        const wp = _cogo.areaPick.pts, pts = wp.map((p) => wcsToScreen(p.x, p.y)), n = pts.length;
+        ctx.strokeStyle = cyan; ctx.fillStyle = cyan; ctx.setLineDash([]);
+        if(n >= 2) { ctx.lineWidth = 3; ctx.globalAlpha = 0.7; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.stroke(); }
+        // 最後の点 → カーソル → 初めの点（閉じたときの形の見込み。点線）
+        if(n >= 1 && isFinite(mouse.screenX) && isFinite(mouse.screenY)) {
+            const c2 = (typeof snapActive === 'function' && snapActive()) ? wcsToScreen(snapResult.wcsX, snapResult.wcsY) : { x: mouse.screenX, y: mouse.screenY };
+            ctx.lineWidth = 1.5; ctx.globalAlpha = 0.8; ctx.setLineDash([6, 4]);
+            ctx.beginPath(); ctx.moveTo(pts[n - 1].x, pts[n - 1].y); ctx.lineTo(c2.x, c2.y); if(n >= 2) ctx.lineTo(pts[0].x, pts[0].y); ctx.stroke();
+            ctx.setLineDash([]);
+        }
+        ctx.globalAlpha = 1; ctx.lineWidth = 2; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+        pts.forEach((p, i) => { ctx.beginPath(); ctx.arc(p.x, p.y, i === 0 ? 7 : 5, 0, Math.PI * 2); ctx.stroke(); ctx.fillText(String(i + 1), p.x + 8, p.y - 4); });
+        if(n >= 3 && _cogo.areaPick.areaText) {
+            const g = (typeof _polygonCentroid === 'function') ? _polygonCentroid(wp) : null;
+            if(g && isFinite(g.x) && isFinite(g.y)) { const s = wcsToScreen(g.x, g.y); ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                if(_cogo.areaPick.twisted) ctx.fillStyle = '#ffcc00'; // 辺が交わっている（この面積は正しくない）
+                ctx.fillText((_cogo.areaPick.twisted ? '⚠ ' : '') + _cogo.areaPick.areaText, s.x, s.y); }
+        }
+    } else
     // 求積の区画
     if(_cogo.tab === 'area' && _cogo.area) {
         const pts = _cogo.area.pts.map((p) => wcsToScreen(p.x, p.y));
@@ -589,6 +787,7 @@ function drawCogoOverlay() {
 function processCogoCommand(cmd) {
     if(cmd === 'COGO' || cmd === 'CALC') { window.showCogoPanel(); return true; }
     if(cmd === 'AREA' || cmd === 'AA' || cmd === 'KYUSEKI') { window.showCogoPanel('area'); return true; }
+    if(cmd === 'AREAPT' || cmd === 'AP') { window.showCogoPanel('area'); window.cogoPickAreaPoints(); return true; } // 求積: 点を順番に指定（v5.62）
     if(cmd === 'INV' || cmd === 'INVERSE') { window.showCogoPanel('inv'); return true; }
     if(cmd === 'PTADD' || cmd === 'RADIATE') { window.showCogoPanel('pt'); return true; }
     if(cmd === 'INTERS' || cmd === 'KOUTEN') { window.showCogoPanel('int'); return true; }

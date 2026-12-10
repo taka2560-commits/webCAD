@@ -103,6 +103,7 @@ function setupEventListeners() {
             // Original contextmenu logic
             if(cmdState.mode==='WAITING_LINE_P2'){resetCommand();addCommandLog('-> LINE終了');}
             else if(cmdState.mode==='WAITING_PLINE_NEXT'){finishPline(false);}
+            else if(cmdState.mode==='WAITING_DIMCOGO_AREA'){processCommand('CANCEL');} // 求積の点の指定: そこまでの点で求積して、結果を出す（ポリラインと同じ。v5.62）
             else if(cmdState.mode==='WAITING_ERASE_SELECT'){resetCommand();addCommandLog('-> ERASE終了');}
             else if(cmdState.mode==='WAITING_MOVE_SELECT'){resetCommand();addCommandLog('-> MOVE終了');}
             else if(cmdState.mode==='WAITING_COPY_SELECT'){resetCommand();addCommandLog('-> COPY終了');}
@@ -135,6 +136,7 @@ function setupEventListeners() {
         e.preventDefault();
         if(cmdState.mode==='WAITING_LINE_P2'){resetCommand();addCommandLog('-> LINE終了');}
         else if(cmdState.mode==='WAITING_PLINE_NEXT'){finishPline(false);}
+        else if(cmdState.mode==='WAITING_DIMCOGO_AREA'){processCommand('CANCEL');}
         else if(cmdState.mode==='WAITING_ERASE_SELECT'){resetCommand();addCommandLog('-> ERASE終了');}
         else if(cmdState.mode==='WAITING_MOVE_SELECT'){resetCommand();addCommandLog('-> MOVE終了');}
         else if(cmdState.mode==='WAITING_COPY_SELECT'){resetCommand();addCommandLog('-> COPY終了');}
@@ -553,11 +555,11 @@ function setupEventListeners() {
         // 欄が空のときの Ctrl+Z / Ctrl+Y: ポリラインの最後の点を取り消す・戻す（v5.58.4。座標を打って入れた点は、フォーカスが欄に残るので）
         if((e.ctrlKey || e.metaKey) && !e.altKey && commandInput.value === '') {
             const kk = (e.key || '').toLowerCase();
-            const done = (kk === 'z' && !e.shiftKey) ? ((typeof plineUndoStep === 'function' && plineUndoStep()) || (typeof alignUndoStep === 'function' && alignUndoStep()))
-                : ((kk === 'y' || (kk === 'z' && e.shiftKey)) ? ((typeof plineRedoStep === 'function' && plineRedoStep()) || (typeof alignRedoStep === 'function' && alignRedoStep())) : false);
+            const done = (kk === 'z' && !e.shiftKey) ? ((typeof plineUndoStep === 'function' && plineUndoStep()) || (typeof alignUndoStep === 'function' && alignUndoStep()) || (typeof cogoAreaUndoStep === 'function' && cogoAreaUndoStep()))
+                : ((kk === 'y' || (kk === 'z' && e.shiftKey)) ? ((typeof plineRedoStep === 'function' && plineRedoStep()) || (typeof alignRedoStep === 'function' && alignRedoStep()) || (typeof cogoAreaRedoStep === 'function' && cogoAreaRedoStep())) : false);
             if(done) { e.preventDefault(); return; }
         }
-        if(e.key==='Enter'){const v=commandInput.value.trim(); if(v){addCommandLog(v); if(processCommand(v) === false) commandInput.select(); else commandInput.value='';} else{if(cmdState.mode==='WAITING_LINE_P2'){resetCommand();addCommandLog('-> LINE終了');}else if(cmdState.mode==='WAITING_PLINE_NEXT'){finishPline(false);}else if(cmdState.mode==='WAITING_LAYOFF_TOUCH'){layoffConfirm();}}}
+        if(e.key==='Enter'){const v=commandInput.value.trim(); if(v){addCommandLog(v); if(processCommand(v) === false) commandInput.select(); else commandInput.value='';} else{if(cmdState.mode==='WAITING_LINE_P2'){resetCommand();addCommandLog('-> LINE終了');}else if(cmdState.mode==='WAITING_PLINE_NEXT'){finishPline(false);}else if(cmdState.mode==='WAITING_LAYOFF_TOUCH'){layoffConfirm();}else if(cmdState.mode==='WAITING_DIMCOGO_AREA' && typeof window.cogoAreaPtsFinish === 'function'){window.cogoAreaPtsFinish();}}}
         if(e.key==='Escape'){if(cmdState.mode!=='IDLE'){addCommandLog('* キャンセル *');processCommand('CANCEL');}}
     });
     window.addEventListener('keydown',(e)=>{
@@ -565,8 +567,8 @@ function setupEventListeners() {
         if(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return; // 入力欄の中（文字の取り消しなど）
         if(typeof cadDialogOpen === 'function' && cadDialogOpen()) return; // 確認画面を出しているあいだ（Esc は確認画面を閉じる）
         const k = (e.key || '').toLowerCase();
-        const stepUndo = () => (typeof plineUndoStep === 'function' && plineUndoStep()) || (typeof alignUndoStep === 'function' && alignUndoStep());   // 張り合わせの途中は、張り合わせ点を1つ戻す（v5.59.3）
-        const stepRedo = () => (typeof plineRedoStep === 'function' && plineRedoStep()) || (typeof alignRedoStep === 'function' && alignRedoStep());
+        const stepUndo = () => (typeof plineUndoStep === 'function' && plineUndoStep()) || (typeof alignUndoStep === 'function' && alignUndoStep()) || (typeof cogoAreaUndoStep === 'function' && cogoAreaUndoStep());   // 張り合わせの途中は、張り合わせ点を1つ戻す（v5.59.3）
+        const stepRedo = () => (typeof plineRedoStep === 'function' && plineRedoStep()) || (typeof alignRedoStep === 'function' && alignRedoStep()) || (typeof cogoAreaRedoStep === 'function' && cogoAreaRedoStep()); // 求積の点を順番に指定している途中は、最後の点（v5.62）
         if((e.ctrlKey || e.metaKey) && k==='z'){ e.preventDefault(); if(e.shiftKey) { if(!stepRedo()) redo(); } else if(!stepUndo()) undo(); return; } // ポリラインの途中は、最後に打った点を取り消す・戻す
         if((e.ctrlKey || e.metaKey) && k==='y'){ e.preventDefault(); if(!stepRedo()) redo(); return; }
         // Enter: 図面をクリックしたあと（フォーカスがコマンド欄に無い）でも、線分・ポリラインを終える・タッチ非表示を確定する（v5.58.3。
@@ -577,6 +579,7 @@ function setupEventListeners() {
             if(cmdState.mode === 'WAITING_LINE_P2') { e.preventDefault(); resetCommand(); addCommandLog('-> LINE終了'); }
             else if(cmdState.mode === 'WAITING_PLINE_NEXT') { e.preventDefault(); finishPline(false); }
             else if(cmdState.mode === 'WAITING_LAYOFF_TOUCH') { e.preventDefault(); layoffConfirm(); }
+            else if(cmdState.mode === 'WAITING_DIMCOGO_AREA' && typeof window.cogoAreaPtsFinish === 'function') { e.preventDefault(); window.cogoAreaPtsFinish(); } // 求積: そこまでの点で求積（v5.62）
             return;
         }
         // 文字キー: 図面をクリックしたあと（フォーカスが入力欄に無い）でも、打った字がコマンド欄に入る（v5.58.4。たたんでいれば開く）。

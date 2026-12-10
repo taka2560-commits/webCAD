@@ -488,7 +488,7 @@ describe('ポリラインの完了（スマホでも完了できる）', () => {
         app.eval(`handlePointInput({ x: 10, y: 10 }, true); plineCloseFromBar();`);
         assert.equal(app.val('entities[0].closed'), true);
     });
-    it('「複線」をもう一度押しても、❌終了 でも、描いた部分は残る', () => {
+    it('「ポリライン」をもう一度押しても、❌終了 でも、描いた部分は残る', () => {
         app.eval(`toggleCommand('PLINE'); handlePointInput({ x: 0, y: 0 }, true); handlePointInput({ x: 10, y: 0 }, true); toggleCommand('PLINE');`);
         assert.equal(app.eval('entities.length'), 1);
         app.eval(`processCommand('PLINE'); handlePointInput({ x: 0, y: 5 }, true); handlePointInput({ x: 10, y: 5 }, true); processCommand('CANCEL');`);
