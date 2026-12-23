@@ -394,8 +394,8 @@ let cmdState = _makeCmdState();
 let snapResult = null;
 const SNAP_R = 10, ERASE_R = 5;
 // スナップ・直交状態
-// 端点・中点・中心・交点・近接点・垂線・接線・挿入点・四半円点・延長は既定でON、図心・等分点はOFF（cad-snap.js で端末に保存）
-let osnapState = { main: true, end: true, mid: true, cen: true, int: true, near: true, perp: true,
+// 端点・点・中点・中心・交点・近接点・垂線・接線・挿入点・四半円点・延長は既定でON、図心・等分点はOFF（cad-snap.js で端末に保存）
+let osnapState = { main: true, end: true, node: true, mid: true, cen: true, int: true, near: true, perp: true,
     tan: true, ins: true, qua: true, ext: true, gce: false, div: false, divN: 3 };
 let orthoMode = false;
 let touchState = {

@@ -245,6 +245,11 @@ async function runOne(browser, v, btn, motion) {
             else {
                 const sh = await rectOf(page, '#snap-sheet');
                 if (!inside(sh, vw, vh, 2)) fail(run, `スナップのシートが画面からはみ出しています ${JSON.stringify(sh)}`);
+                // 「点」（v5.63 で足した種類）が、シートの中に収まっている（種類が 13 に増えて段が変わっても）
+                for (const key of ['node', 'once:node']) {
+                    const nc = await rectOf(page, `#snap-sheet [data-ss="${key}"]`);
+                    if (!nc || nc.w < 20 || nc.x < sh.x - 1 || nc.x + nc.w > sh.x + sh.w + 1 || nc.y < sh.y - 1 || nc.y + nc.h > sh.y + sh.h + 1) fail(run, `スナップのシートに「点」が収まっていません（${key}） ${JSON.stringify(nc)}`);
+                }
                 const cx = chip.x + chip.w / 2, cy = chip.y + chip.h / 2;
                 for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: sx + (cx - sx) * i / 6, y: sy + (cy - sy) * i / 6 }] });
                 await shot('sheet');

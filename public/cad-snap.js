@@ -1,7 +1,8 @@
 // ===== Web CAD オブジェクトスナップと点の指定 =====
 // cad-snap.js - スナップ点の収集と選択、スナップ記号の描画、点の指定を助ける機能
 //
-//   スナップの種類: 端点・中点・中心・交点・垂線・接線・挿入点・四半円点・図心・等分点・延長・近接点
+//   スナップの種類: 端点・点・中点・中心・交点・垂線・接線・挿入点・四半円点・図心・等分点・延長・近接点
+//                   「点」は点の図形（測点・点。POINT）。v5.63 で分けた（それまでは「端点」に相乗りで、端点を切ると測点にも吸い付かなかった）
 //                   （延長の仲間として 延長交点・垂線(延長) も出る）
 //   延長の使い方  : 線・円弧の上で指（カーソル）を少し止めると、その線を「取得」し、延長線が使えるようになる
 //   点の指定の補助: 次の1点だけのスナップ指定、重なった候補の切り替え（Tab / ⇄）、2点間の中点、相対座標の入力
@@ -12,6 +13,7 @@
 // key: osnapState のフラグ名 / tier: 1 = 幾何的な点（優先）、2 = 線の上の任意の点（1が無いときだけ）
 const SNAP_TYPES = [
     { key: 'end',  label: '端点',     tier: 1 },
+    { key: 'node', label: '点',       tier: 1 },
     { key: 'mid',  label: '中点',     tier: 1 },
     { key: 'cen',  label: '中心',     tier: 1 },
     { key: 'int',  label: '交点',     tier: 1 },
@@ -293,7 +295,7 @@ function collectSnapPoints(wx, wy, baseWcs, F, radiusPx, opt) {
                 if(has('gce') && typeof _polygonCentroid === 'function') { const g = _polygonCentroid(P); if(g && isFinite(g.x) && isFinite(g.y)) push(g.x, g.y, '図心'); }
             }
         }
-        else if(e.type === 'POINT') { if(has('end')) push(e.x, e.y, '端点'); }
+        else if(e.type === 'POINT') { if(has('node')) push(e.x, e.y, '点'); } // 点・測点（v5.63 から「点」。それまでは「端点」）
         else if(e.type === 'TEXT') {
             // 文字の位置（測点名の文字は測点からずらして置いているので対象外）
             if(has('ins') && !e.ptLabel && isFinite(e.x) && isFinite(e.y)) push(e.x, e.y, '挿入点');
@@ -478,7 +480,7 @@ function findSnap(sx, sy, wx, wy) {
     if(F.ext) _updateSnapHover(_snapHoverTmp.src, _snapHoverTmp.d, snapRadiusPx());
 
     // スナップ優先順位（AutoCAD準拠の2段階）:
-    //   1) 幾何的な点（端点・中点・中心・交点・垂線・接線・挿入点・四半円点・図心・等分点）: 範囲内で近い順
+    //   1) 幾何的な点（端点・点・中点・中心・交点・垂線・接線・挿入点・四半円点・図心・等分点）: 範囲内で近い順
     //   2) 線の上の任意の点（近接点・延長）: 1 が範囲内に1つも無いときだけ
     // ※ 近接点はカーソル直下（距離≒0）に必ず存在するため、単純な最近傍比較だと交点などが永久に選ばれなくなる
     const within = [];
@@ -490,7 +492,12 @@ function findSnap(sx, sy, wx, wy) {
     within.sort((a, b) => (a.tier - b.tier) || (a.d - b.d));
     // 同じ位置の候補は1つにまとめる（先に並んだ＝優先度の高い種類を残す）
     const uniq = [];
-    within.forEach(c => { if(!uniq.some(u => Math.abs(u.sp.x - c.sp.x) < 0.5 && Math.abs(u.sp.y - c.sp.y) < 0.5)) uniq.push(c); });
+    //   測点が線の端などと「ぴったり同じ座標」のときは、名前を「点」にする（位置は同じまま。図形の並び順で「端点」「点」が変わらないように。v5.63）
+    within.forEach(c => {
+        const u = uniq.find(u => Math.abs(u.sp.x - c.sp.x) < 0.5 && Math.abs(u.sp.y - c.sp.y) < 0.5);
+        if(!u) uniq.push(c);
+        else if(c.p.t === '点' && u.p.t !== '点' && u.tier === c.tier && u.p.x === c.p.x && u.p.y === c.p.y) u.p = c.p;
+    });
     if(!uniq.length) return null;
 
     // 候補の切り替え（Tab・⇄）: 同じ位置で押すたびに次の候補。カーソルが動いたら最初の候補に戻る
@@ -507,6 +514,7 @@ function _drawSnapShapeOn(ctx, type, x, y, m) {
     ctx.beginPath();
     switch(type === '延長交点' ? type : _snapBaseType(type)) {
         case '端点': ctx.moveTo(x, y - m); ctx.lineTo(x + m, y + m * 0.7); ctx.lineTo(x - m, y + m * 0.7); ctx.closePath(); break;
+        case '点': { const k = m * 0.7071; ctx.arc(x, y, m, 0, Math.PI * 2); ctx.moveTo(x - k, y - k); ctx.lineTo(x + k, y + k); ctx.moveTo(x + k, y - k); ctx.lineTo(x - k, y + k); break; } // 丸に×（AutoCAD の「点」と同じ形）
         case '中点': ctx.rect(x - m, y - m, m * 2, m * 2); ctx.moveTo(x - m, y + m); ctx.lineTo(x, y - m); ctx.lineTo(x + m, y + m); break;
         case '中心': ctx.arc(x, y, m, 0, Math.PI * 2); break;
         case '交点': ctx.moveTo(x - m, y - m); ctx.lineTo(x + m, y + m); ctx.moveTo(x + m, y - m); ctx.lineTo(x - m, y + m); break;

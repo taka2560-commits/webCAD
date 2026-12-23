@@ -6,7 +6,7 @@ const { describe, it, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp, near } = require('./helpers/load-app.cjs');
 
-const ALL_ON = { main: true, end: true, mid: true, cen: true, int: true, near: true, perp: true, tan: true, ins: true, qua: true, ext: true, gce: true, div: true, divN: 3 };
+const ALL_ON = { main: true, end: true, node: true, mid: true, cen: true, int: true, near: true, perp: true, tan: true, ins: true, qua: true, ext: true, gce: true, div: true, divN: 3 };
 
 describe('スナップの追加分', () => {
     let app;
@@ -321,8 +321,8 @@ describe('スナップの追加分', () => {
     it('スナップの設定パネル: すべての種類のチェックと「次の1点だけ」のボタン', () => {
         app.eval('buildOsnapPanel()');
         const labels = app.eval(`[...document.querySelectorAll('#osnap-panel .osnap-chk')].map(l => l.textContent.trim()).join(',')`);
-        assert.equal(labels, '端点,中点,中心,交点,垂線,接線,挿入点,四半円点,図心,等分点,延長,近接点');
-        assert.equal(app.eval(`document.querySelectorAll('#osnap-panel .osnap-once').length`), 12);
+        assert.equal(labels, '端点,点,中点,中心,交点,垂線,接線,挿入点,四半円点,図心,等分点,延長,近接点');
+        assert.equal(app.eval(`document.querySelectorAll('#osnap-panel .osnap-once').length`), 13);
     });
     it('チェックを変えると端末に保存され、次に開いたときも同じ', () => {
         app.eval('buildOsnapPanel()');

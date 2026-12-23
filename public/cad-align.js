@@ -6,7 +6,7 @@
 //   ・張り合わせ点の指定は、SIMA の変換（cad-helmert.js）と同じ別窓の方式:
 //       動かす図形を別窓（cad-subview.js）に出す → 別窓で「動かす側の点」をタップ → 図面で「合わせる先の点」をなぞって ☑確定。
 //       動かす側の点は、図面の上でも指定できる（「📍 図面で組を指定」: 動かす側の点 → 合わせる先の点 の順に、図面のスナップでなぞって ☑確定。❌終了 まで続けて次の組）。
-//       別窓のタップは、動かす図形に吸い付く（図面のスナップと同じ計算。端点・中心・挿入点はいつも。中点・交点・四半円点・図心・等分点・近接点は OSNAP の設定のとおり）
+//       別窓のタップは、動かす図形に吸い付く（図面のスナップと同じ計算。端点・点・中心・挿入点はいつも。中点・交点・四半円点・図心・等分点・近接点は OSNAP の設定のとおり）
 //       図面は自由に動かせるので、動かす図形から遠く離れた点（公共点など）にも合わせられる
 //   ・縮尺: 「1/1」（回転・移動だけ）／「縮尺も求める」（ヘルマート変換）。縮尺を求めたときは、文字・寸法の大きさも同じ倍率で変わる（尺度変更と同じ）
 //   ・計算は SIMA の張り合わせ（helmSolve）と同じもの。測量座標（X＝北・Y＝東、m）で、重心を引いてから求める
@@ -20,7 +20,7 @@ const ALIGN_CMDS = ['HALIGN', 'ALIGN', 'AL'];
 const ALIGN_HINT = '動かす側の点をタップ → 図面で合わせる先の点をなぞって ☑確定';
 const ALIGN_MIRROR_RATIO = 0.2; // 裏返しにした組のほうが、ばらつきがこの割合より小さければ「鏡像かもしれません」と知らせる
 const ALIGN_TAP_PX = 22;        // 別窓のタップで点を拾う近さ（SIMA の変換と同じ）
-const ALIGN_SNAP_ALWAYS = ['end', 'cen', 'ins'];                       // 別窓でいつも吸い付く種類（OSNAP を切っていても。v5.59 からの点）
+const ALIGN_SNAP_ALWAYS = ['end', 'node', 'cen', 'ins'];               // 別窓でいつも吸い付く種類（OSNAP を切っていても。v5.59 からの点。「点」は v5.63 で端点から分けた）
 const ALIGN_SNAP_PREF = ['mid', 'int', 'qua', 'gce', 'div', 'near'];   // OSNAP の設定（種類ごとの入・切）のとおりに吸い付く種類
 const ALIGN_VIEW_MAX = 5000;    // 別窓に形を描く図形の上限（多いときは、初めのこの数だけ）
 const _align = {
@@ -236,7 +236,7 @@ function _alignKeyPoints(e) {
 function _alignKeyType(e, k) {
     const t = e.type === 'HATCH' && e.target ? e.target.type : e.type;
     if(t === 'CIRCLE' || t === 'ELLIPSE' || (t === 'ARC' && k === 0)) return '中心';
-    return t === 'TEXT' ? '挿入点' : '端点';
+    return t === 'TEXT' ? '挿入点' : (t === 'POINT' ? '点' : '端点');
 }
 // 別窓で拾える点（動かす図形の要の点。重なった点は1つに）と、動かす図形の集まり。図形が変わったら作り直す
 function _alignKeyCache() {
@@ -400,7 +400,7 @@ function _alignTidy() {
     if(_align.folded) { _align.folded = false; if(_alignViewInst) _alignViewInst.setCollapsed(false); }
 }
 function _alignKeys() { return _alignKeyCache().pts; }
-// 別窓で吸い付く種類: 端点・中心・挿入点はいつも。ほかは、図面の OSNAP の設定（種類ごとの入・切）と同じ。
+// 別窓で吸い付く種類: 端点・点（測点）・中心・挿入点はいつも。ほかは、図面の OSNAP の設定（種類ごとの入・切）と同じ。
 // 垂線・接線（基点が要る）と延長（線の取得が要る）は、別窓では使わない
 function _alignSnapFlags() {
     const F = { main: true, divN: osnapState.divN };
@@ -410,7 +410,7 @@ function _alignSnapFlags() {
 }
 /**
  * 図面の座標 w の近く（画面で R 画素より近く）で、動かす図形に吸い付く点を探す。k: 1単位あたりの画素数（別窓の倍率）。
- * 戻り値: { x, y（図面の座標）, t（種類: 端点・中点・中心・交点・挿入点・四半円点・図心・等分点・近接点） } | null
+ * 戻り値: { x, y（図面の座標）, t（種類: 端点・点・中点・中心・交点・挿入点・四半円点・図心・等分点・近接点） } | null
  *   点の求め方は、図面のスナップ（cad-snap.js の collectSnapPoints）と同じ。相手は動かす図形だけ（動かさない図形・それとの交点には吸い付かない）。
  *   選び方も図面と同じ2段: 幾何の点（端点・中点・交点 …）が近くにあれば、その中でいちばん近い点。無いときだけ、線の上の点（近接点）
  */
@@ -596,7 +596,7 @@ function _alignPointSide(p) {
         if(e && !cache.set.has(e) && shown(e) && hit(e)) onOther = true;
     }
     // 線・円の上: 点のまわり tol の中に、その図形に吸い付く点（端点・中心・挿入点・線の上の点）があるか
-    const F = { main: true, end: true, cen: true, ins: true, near: true }, keep = _snapHoverTmp;
+    const F = { main: true, end: true, node: true, cen: true, ins: true, near: true }, keep = _snapHoverTmp;
     const on = (only) => {
         _snapHoverTmp = { d: Infinity, src: null };
         try { return collectSnapPoints(p.x, p.y, null, F, 1, { scale: 1 / tol, only }).some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= tol); }

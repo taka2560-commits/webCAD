@@ -164,7 +164,9 @@ function _cogoStartPick() {
     resetCommand();
     cmdState.mode = COGO_PICK_MODE;
     setPrompt(`${label}をなぞって ☑確定`);
-    addCommandLog(`-> [測量計算] ${label}を指定（測点に吸い付きます）`);
+    // スナップの「点」を切っていると、ほかの図形と重なっていない測点には吸い付かない（v5.63）。吸い付くと書かずに、そう知らせる
+    const nodeOff = osnapState.main && !osnapState.node;
+    addCommandLog(`-> [測量計算] ${label}を指定（${nodeOff ? 'スナップの「点」が切です。測点に吸い付かせるときは、OSNAP の ▼ で「点」を入に' : '測点に吸い付きます'}）`);
     _cogoShowBar(true);
     _cogoPanelDuringPick();
     // 持ち主に、点の指定が1つ進んだことを知らせる（あれば）。パネルを隠しているスマホでは、指定の途中に render が呼ばれないため（張り合わせ。v5.59.2）

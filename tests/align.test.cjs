@@ -1121,9 +1121,13 @@ describe('図形の張り合わせ（HALIGN）', () => {
                 app.eval(`entities.push({ type: 'POINT', layer: 0, color: null, x: 0, y: 0, name: 'K1', gid: 'g1' }, { type: 'TEXT', layer: 0, color: null, x: 1, y: 0.6, text: 'K1', height: 2, gid: 'g1', blockName: '測点', ptLabel: true },
                     { type: 'PLINE', layer: 0, color: null, closed: true, points: [{ x: 128120.2, y: -59917.2 }, { x: 128121.2, y: -59917.2 }, { x: 128121.2, y: -59916.2 }, { x: 128120.2, y: -59916.2 }] });
                     cmdState.selectedIndices = [0, 1, 2]; processCommand('HALIGN');`);
-                assert.deepEqual([...app.val('_alignKeys().slice(0, 1).map((p) => [p.x, p.y, p.t].join(","))')], ['0,0,端点']);
+                assert.deepEqual([...app.val('_alignKeys().slice(0, 1).map((p) => [p.x, p.y, p.t].join(","))')], ['0,0,点']);
                 assert.equal(app.val('_alignKeys().some((p) => p.x === 1 && p.y === 0.6)'), false, '点名の文字の位置は、拾える点に入れない');
-                for (const [x, y] of [[1, 0.6], [0.9, 0.5], [0.3, -0.2], [1.5, 1]]) assert.deepEqual(snap(x, y, 5), { x: 0, y: 0, t: '端点' }, `(${x}, ${y}) の近く`);
+                for (const [x, y] of [[1, 0.6], [0.9, 0.5], [0.3, -0.2], [1.5, 1]]) assert.deepEqual(snap(x, y, 5), { x: 0, y: 0, t: '点' }, `(${x}, ${y}) の近く`);
+                // 図面の OSNAP で「点」「端点」を切っていても、別窓では測点に吸い付く（張り合わせは測点どうしが基本なので、いつも入）
+                app.eval('osnapState.node = false; osnapState.end = false');
+                assert.deepEqual(snap(0.9, 0.5, 5), { x: 0, y: 0, t: '点' });
+                app.eval('osnapState.node = true; osnapState.end = true');
                 // 図心（OSNAP で入れたとき）: 1辺 1m の四角の真ん中。以前は座標をそのまま掛け合わせていて、ここで 1cm ほどずれた
                 app.eval('osnapState.gce = true');
                 const c = snap(128120.71, -59916.69, 100);
