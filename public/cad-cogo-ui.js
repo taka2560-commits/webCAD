@@ -253,7 +253,7 @@ function _cogoUseEntity(idx) {
 function _cogoPolygonAt(wx, wy) {
     let best = -1, bestA = Infinity;
     entities.forEach((e, i) => {
-        if(!e || (e.type !== 'PLINE' && e.type !== 'RECTANG') || (e.type === 'PLINE' && !e.closed)) return;
+        if(!e || e.hidden || (e.type !== 'PLINE' && e.type !== 'RECTANG') || (e.type === 'PLINE' && !e.closed)) return; // 隠した図形（🚫 隠す・種類で絞る）は選べない（v5.63.1）
         if(layers[e.layer] && !layers[e.layer].visible) return;
         const pts = _cogoPolygonOf(e);
         if(!pts) return;
@@ -508,14 +508,19 @@ window.cogoAreaToPline = function() {
     render();
     return true;
 };
+// 別の図面に入れ替わった（cad-core.js の resetForNewDrawing から）: 前の図面の点・区画を捨てる。
+// 残すと、開いた図面の同じ番号の図形を、前の区画名のまま求積していた（v5.63.1）
+function cogoDrawingReset() {
+    _cogo.pick = null; _cogo.areaPick = null; _cogo.area = null; _cogo.slots = {};
+    _cogo.vals.areaTitle = '';
+}
 function _cogoBounds(pts) {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     pts.forEach((p) => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); });
     return { minX, minY, maxX, maxY };
 }
-// 図形をまとめて（1つのグループとして）図面に入れる。元に戻すは1回で
+// 図形をまとめて（1つのグループとして）図面に入れる。↩ の記録（saveUndo）は、呼ぶ側で画層を作る前に取る
 function _cogoPushGroup(ents, prefix, blockName) {
-    saveUndo();
     const gid = newGroupId(prefix);
     ents.forEach((e) => { e.gid = gid; e.blockName = blockName; entities.push(e); });
     ensureEntityIds(); _bumpGeomEpoch(); initLayers();
@@ -534,6 +539,7 @@ window.cogoPlaceAreaTable = function() {
     const d = _cogoAreaData();
     if(!d) return;
     const wp = _cogo.area.pts, h = cogoNoteHeight(wp), b = _cogoBounds(wp);
+    saveUndo(); // 画層を作る前に記録する（あとだと、↩ で戻しても空の画層だけ残る。v5.63.1）
     const layer = _ensureSurveyLayer(COGO_LAYER_TABLE, '#ffffff');
     const r = cogoAreaTableEntities(d.t, { left: b.maxX + h * 3, top: b.maxY, h, layer, title: _cogoAreaTitle(), landMode: _cogo.landMode });
     _cogoPushGroup(r.entities, 'area', '求積表');
@@ -545,6 +551,7 @@ window.cogoPlaceAreaTable = function() {
 window.cogoWriteSides = function() {
     if(!_cogoAreaData()) return;
     const wp = _cogo.area.pts, h = cogoNoteHeight(wp) * 0.8;
+    saveUndo(); // 画層を作る前に記録する（あとだと、↩ で戻しても空の画層だけ残る。v5.63.1）
     const ents = cogoSideLabelEntities(wp, h, _ensureSurveyLayer(COGO_LAYER_NOTE, '#00ffff'));
     _cogoPushGroup(ents, 'side', '辺長');
     addCommandLog(`-> 辺長を記入しました（${ents.length}辺）`);
@@ -554,6 +561,7 @@ window.cogoWriteArea = function() {
     const d = _cogoAreaData();
     if(!d) return;
     const wp = _cogo.area.pts, text = cogoLandArea(d.t.area, _cogo.landMode) + '㎡';
+    saveUndo(); // 画層を作る前に記録する（あとだと、↩ で戻しても空の画層だけ残る。v5.63.1）
     _cogoPushGroup([cogoAreaLabelEntity(wp, cogoNoteHeight(wp), _ensureSurveyLayer(COGO_LAYER_NOTE, '#00ffff'), text)], 'aream', '面積');
     addCommandLog(`-> 面積を記入しました: ${text}`);
     showToast(`面積 ${text} を記入しました`, 2500);

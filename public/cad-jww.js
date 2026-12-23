@@ -415,7 +415,7 @@ async function loadJwwFile(file) {
         r.entities.forEach(e => entities.push(e));
         if(typeof ensureEntityIds === 'function') ensureEntityIds();
         if(typeof _bumpGeomEpoch === 'function') _bumpGeomEpoch();
-        setDrawingName(file.name);
+        if(typeof _importMode === 'undefined' || _importMode !== 'append') setDrawingName(file.name); // 今の図面に追加したときは、図面の名前を変えない（v5.63.1）
         addCommandLog(`-> JWWファイル読み込み完了: ${file.name}（Jw_cad の形式 ${j.ver}・${r.entities.length}個の図形）`);
         r.warnings.forEach(w => addCommandLog('  注意: ' + w));
         if(Object.keys(r.skipStats).length) addCommandLog('  取り込めなかった図形: ' + importSkipText(r.skipStats, true));

@@ -557,10 +557,13 @@ window.coordListImportSima = function() {
     inp.click();
 };
 function coordListLoadSima(file) {
+    const pp = document.getElementById('property-panel'), listOpen = !!pp && pp.style.display === 'flex' && !!document.getElementById('coord-list-rows');
     return new Promise((resolve) => {
         _prepareImportTarget(async () => {
             const r = await loadSimaFile(file);
-            if(document.getElementById('coord-list-rows')) window.updateCoordListContent();
+            const p = document.getElementById('property-panel');
+            if(listOpen && p && p.style.display !== 'flex') window.showCoordListPanel(); // 置き換えると一覧も閉じるので、開いた図面の点で出し直す（v5.63.1）
+            else if(document.getElementById('coord-list-rows')) window.updateCoordListContent();
             resolve(r);
         }, () => resolve(null)); // やめた
     });

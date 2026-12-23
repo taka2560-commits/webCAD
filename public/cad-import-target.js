@@ -17,7 +17,7 @@ function _prepareImportTarget(next, onCancel) {
     saveUndo();
     _importUndo = null; _importProject = null;
     // モデルが空でもレイアウトがあれば聞く（以前はレイアウトのタブが次のファイルにも残った）
-    if(entities.length === 0 && !(typeof layoutsExist === 'function' && layoutsExist())) { _importMode = 'fresh'; if(next) next('fresh'); return 'fresh'; }
+    if(entities.length === 0 && !(typeof layoutsExist === 'function' && layoutsExist())) { resetForNewDrawing(); _importMode = 'fresh'; if(next) next('fresh'); return 'fresh'; }
     let result;
     cadChoose({ title: 'ファイルを開く', message: '今の図面があります。開くファイルをどうしますか？\n（置き換えても ↩ で今の図面に戻せます）', choices: [
         { label: '置き換える', value: 'replace', kind: 'primary' },
@@ -33,8 +33,8 @@ function _prepareImportTarget(next, onCancel) {
 // 置き換え: 今の図面を消す（消す前の図面は ↩ 1回分として残し、読めなかったときに戻す）
 function _clearForReplace() {
     // 途中のコマンドはやめる（v5.58.3）: 続けると、消した図面の点・図形で作図していた（前の図面の円の半径寸法・前の点からの線・オフセットのエラー）
-    if(cmdState.mode !== 'IDLE') resetCommand();
-    if(typeof alignReset === 'function') alignReset(); // 張り合わせの途中もやめる（cad-align.js）
+    // 前の図面を指しているもの（選択・求積・杭打ち・張り合わせ・座標一覧など）も片付ける（v5.63.1）
+    resetForNewDrawing();
     _importUndo = undoStack[undoStack.length - 1];
     _importProject = (typeof window.getProjectState === 'function') ? window.getProjectState() : null;
     entities.length = 0;
@@ -45,7 +45,6 @@ function _clearForReplace() {
         _importLtState = { t: drawingLineTypes, s: drawingLtscale };
         drawingLineTypes = {}; drawingLtscale = null;
     }
-    cmdState.highlightIdx = -1; cmdState.selectedIndices = [];
     if(typeof window.setCurrentProjectName === 'function') window.setCurrentProjectName(null);
     if(typeof outputNameSet === 'function') outputNameSet(''); // 出力名は前の図面のもの（読めなかったら戻す）
     initLayers();

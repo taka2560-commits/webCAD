@@ -67,9 +67,9 @@ function hideSnack() {
 
 // 元に戻せる操作（↩ 1回分）のあとに「元に戻す」を出す。押すまでに別の操作をしていたら（↩ の履歴が進んでいたら）戻さない
 function showUndoSnack(msg) {
-    const len = undoStack.length;
+    const mark = undoMark(); // 数ではなく番号で見る（↩ は 50 回で頭打ちになり、数では別の操作に気づけず、違う操作を戻していた。v5.63.1）
     showSnack(msg, { kind: 'success', action: { label: '↩ 元に戻す', run: () => {
-        if(undoStack.length !== len) { showToast('このあとに別の操作をしたので、ここからは戻せません（↩ で順に戻せます）', { kind: 'warn', ms: 3500 }); return; }
+        if(undoMark() !== mark) { showToast('このあとに別の操作をしたので、ここからは戻せません（↩ で順に戻せます）', { kind: 'warn', ms: 3500 }); return; }
         undo();
         if(typeof updateLayerPanel === 'function') updateLayerPanel();
         showToast('元に戻しました', { kind: 'success', ms: 1800 });

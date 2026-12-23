@@ -50,10 +50,11 @@ function _loadDxfBuffer(file, e) {
             const parser = new window.DxfParser();
             registerExtraDxfHandlers(parser, text);
             const dxf = parser.parseSync(text);
+            const append = _importMode === 'append'; // importDxfData の中で元に戻るので、先に見ておく
             importDxfData(dxf, { skipUndo: true, text });
             // 開いた直後にアプリが落ちても復元できるよう、読み込んだ図面を自動保存の対象にする
             if(typeof scheduleAutoSave === 'function') scheduleAutoSave();
-            setDrawingName(file.name);
+            if(!append) setDrawingName(file.name); // 今の図面に追加したときは、図面の名前を変えない（SIMA・CSV と同じ。v5.63.1）
             addCommandLog(`-> DXFファイル読み込み完了: ${file.name}`);
         } catch(err) {
             addCommandLog(`エラー: DXFファイルの読み込みに失敗 - ${err.message}`);

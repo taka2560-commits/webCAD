@@ -82,7 +82,7 @@ async function loadDwgFile(file) {
         if(layoutNote) addCommandLog('  ' + layoutNote);
         if(typeof ensureEntityIds === 'function') ensureEntityIds();
         if(typeof _bumpGeomEpoch === 'function') _bumpGeomEpoch();
-        setDrawingName(file.name);
+        if(!appendMode) setDrawingName(file.name); // 今の図面に追加したときは、図面の名前を変えない（v5.63.1）
         addCommandLog(`-> DWGファイル読み込み完了: ${file.name} (${importResult.entities.length}個のオブジェクト)`);
         if(importResult.warnings.length > 0) {
             importResult.warnings.forEach(w => addCommandLog(`  注意: ${w}`));

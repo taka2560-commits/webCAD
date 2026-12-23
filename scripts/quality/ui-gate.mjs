@@ -182,6 +182,30 @@ async function runOne(browser, v, btn, motion) {
         await page.setViewportSize({ width: vw, height: vh });
         await page.waitForTimeout(80);
     }
+    // スナップの種類のパネル（OSNAP の ▼）が、ふつうの画面・全画面・スマホの横向きで、画面の中に開く（v5.63.1。上に 16px、横向きの全画面では 133px はみ出していた）
+    for (const [w, h] of v.width < 430 ? [[vw, vh], [vh, vw]] : [[vw, vh]]) {
+        if (w !== vw) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(80); }
+        for (const [mode, id] of [['ふつう', 'btn-osnap-panel'], ['全画面', 'fs-btn-osnap-panel']]) {
+            const q = await page.evaluate(({ id, fs }) => {
+                document.body.classList.toggle('fullscreen-mode', fs);
+                const b = document.getElementById(id), p = document.getElementById('osnap-panel'), br = b.getBoundingClientRect();
+                if (!br.width) { document.body.classList.remove('fullscreen-mode'); return { btn: false }; }
+                p.style.display = 'none'; b.click(); p.getAnimations().forEach((a) => a.finish()); // 開く動きの途中で測らない
+                const r = p.getBoundingClientRect(), shown = getComputedStyle(p).display !== 'none', cover = r.top < br.bottom - 1 && br.top < r.bottom - 1 && r.left < br.right - 1 && br.left < r.right - 1;
+                b.click();
+                // 全画面の右のボタンの列: どのボタンも画面の中にあり、重ならない（v5.63.1。大きいボタン・横向きで、OSNAP が画面の上に出ていた）
+                const cs = fs ? [...document.querySelectorAll('#fs-controls button')].map((e) => { const z = e.getBoundingClientRect(); return { id: e.id, l: z.left, t: z.top, r: z.right, b: z.bottom }; }) : [];
+                const out = cs.filter((c) => c.l < 0 || c.t < 0 || c.r > innerWidth || c.b > innerHeight).map((c) => c.id);
+                const hit = cs.flatMap((c, i) => cs.slice(i + 1).filter((d) => !/osnap/.test(c.id + d.id) && c.l < d.r - 1 && d.l < c.r - 1 && c.t < d.b - 1 && d.t < c.b - 1).map((d) => c.id + '×' + d.id));
+                document.body.classList.remove('fullscreen-mode');
+                return { btn: true, shown, cover, out, hit, r: { x: r.x, y: r.y, w: r.width, h: r.height } };
+            }, { id, fs: mode === '全画面' });
+            if (!q.btn) fail(run, `スナップの ▼ のボタンが見えません（${mode}・${w}×${h}）`);
+            else if (q.out.length || q.hit.length) fail(run, `全画面の右のボタンが画面の外にあるか、重なっています（${w}×${h}）${[...q.out, ...q.hit].join(', ')}`);
+            else if (!q.shown || q.cover || q.r.h < 100 || !inside(q.r, w, h)) fail(run, `スナップの種類のパネルが画面に収まりません（${mode}・${w}×${h}）${JSON.stringify(q)}`);
+        }
+        if (w !== vw) { await page.setViewportSize({ width: vw, height: vh }); await page.waitForTimeout(80); }
+    }
     // たたんだコマンドのボタンの文字が丸に収まる・OSNAP と ▼ が重ならない（v5.51.1）
     const pill = await page.evaluate(() => { const b = document.getElementById('command-pill'); return { sw: b.scrollWidth, cw: b.clientWidth }; });
     if (pill.sw > pill.cw + 1) fail(run, `たたんだコマンドのボタンの文字が切れています（${pill.sw}px / ${pill.cw}px）`);

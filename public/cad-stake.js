@@ -58,6 +58,8 @@ function _stakeBuildList() {
     const picked = sel.size ? all.filter((p) => sel.has(p.idx)) : [];
     return (picked.length ? picked : all).map((p) => ({ x: p.x, y: p.y, name: p.name || String(p.num || ''), z: p.z, id: p.id }));
 }
+// 別の図面に入れ替わった（cad-core.js の resetForNewDrawing から）: 前の図面の杭の順番を捨てる（残すと「済」が、開いた図面の同じ番号の図形に付く。v5.63.1）
+function stakeDrawingReset() { _stake.list = []; _stake.idx = -1; _stake.near = false; }
 window.showStakePanel = function() {
     _stake.list = _stakeBuildList();
     const t = _stakeTarget();
@@ -307,6 +309,7 @@ window.stakePlaceTable = function() {
     if(!d || d.error || !_stake.list.length) return;
     const pts = _stake.list.map((p) => ({ x: p.x, y: p.y })).concat([{ x: d.s.x, y: d.s.y }]);
     const b = _cogoBounds(pts), h = cogoNoteHeight(pts);
+    saveUndo(); // 画層を作る前に記録する（あとだと、↩ で戻しても空の画層だけ残る。v5.63.1）
     const r = cogoGridTable({ left: b.maxX + h * 3, top: b.maxY, h, layer: _ensureSurveyLayer('杭打ち表', '#ffffff'), title: _stakeTitle(d), cols: STAKE_COLS, rows: _stakeTableRows(d) });
     _cogoPushGroup(r.entities, 'stake', '杭打ち表');
     _cogoZoomTo(b.minX, Math.min(b.minY, b.maxY - r.height), b.maxX + h * 3 + r.width, b.maxY);

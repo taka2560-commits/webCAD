@@ -36,7 +36,7 @@ const _align = {
     loop: false,    // 「📍 図面で組を指定」の途中（組が決まったら、続けて次の組の動かす側の点へ。❌終了 でやめる）
     hist: [],       // 張り合わせ点の「1つ戻す」の記録（組を変える前の組の写し。v5.59.3）
     redo: [],       // 戻した分（やり直す）。新しく組を変えたら捨てる
-    histMark: 0,    // 最後に組を変えたときの、図面の ↩ の記録の数（そのあとに図面を変えていたら、Ctrl+Z は先にそちらを戻す）
+    histMark: 0,    // 最後に組を変えたときの、図面の ↩ の記録の番号（undoMark。cad-core.js。そのあとに図面を変えていたら、Ctrl+Z は先にそちらを戻す）
     selAt: 0,       // 図面で動かす側の点を決めた時刻（☑確定 を続けて2度押したときに、同じ点を合わせる先にしないため）
     viewClosed: false, // 別窓を ✕ で閉じた（「🗺 別窓を開く」まで出さない）
 };
@@ -129,7 +129,7 @@ function alignStart(idxs) {
     const ids = (idxs || []).filter((i) => entities[i] && entities[i].type !== 'PIN').map((i) => entities[i].id);
     if(!ids.length) { _editToast('張り合わせ: 動かす図形がありません'); return false; }
     if(cogoIsPicking()) _cogo.pick = null;
-    Object.assign(_align, { on: true, ids, pairs: [], sel: null, hover: null, calc: null, keys: null, folded: false, loop: false, viewClosed: false, hist: [], redo: [], histMark: undoStack.length });
+    Object.assign(_align, { on: true, ids, pairs: [], sel: null, hover: null, calc: null, keys: null, folded: false, loop: false, viewClosed: false, hist: [], redo: [], histMark: undoMark() });
     delete _cogo.slots.AT; delete _cogo.slots.AS;
     resetCommand(); // 選ぶ段階を終える（選択の印も消す。動かす図形は、図面にオレンジで出す）
     addCommandLog(`-> [張り合わせ] 動かす図形 ${ids.length}個。別窓で動かす側の点をタップ → 図面で合わせる先の点を ☑確定（2組以上）`);
@@ -279,10 +279,10 @@ function _alignRemember() {
     _align.hist.push(_alignSnapshot());
     if(_align.hist.length > ALIGN_HIST_MAX) _align.hist.shift();
     _align.redo = [];
-    _align.histMark = undoStack.length;
+    _align.histMark = undoMark();
 }
 // 最後に組を変えたあとに、図面を変えている（グループにした・図形を隠した など）。そのときの Ctrl+Z・U は、張り合わせ点ではなく、先に図面の ↩
-function _alignDrawingNewer() { return undoStack.length > _align.histMark; }
+function _alignDrawingNewer() { return undoMark() > _align.histMark; }
 // 図面の ↩・やり直しのあと（cad-core.js の undo・redo から）: 張り合わせのパネルを描き直す（「グループ済み」・「動かす図形が変わっています」を今の図形に合わせる）
 function alignAfterUndo() {
     if(!_align.on) return;
@@ -341,7 +341,7 @@ function alignUndoStep(force) {
     }
     _align.redo.push(_alignSnapshot());
     _alignRestore(_align.hist.pop());
-    _align.histMark = undoStack.length;
+    _align.histMark = undoMark();
     addCommandLog(`-> [張り合わせ] 張り合わせ点を1つ戻しました（${_align.pairs.length}組）`);
     if(typeof showToast === 'function') showToast(`↶ 張り合わせ点を1つ戻しました（${_align.pairs.length}組）`, 1600);
     _alignRefresh();
@@ -357,7 +357,7 @@ function alignRedoStep(force) {
     if(!force && !picking && _alignDrawingNewer()) return false;
     _align.hist.push(_alignSnapshot());
     _alignRestore(_align.redo.pop());
-    _align.histMark = undoStack.length;
+    _align.histMark = undoMark();
     addCommandLog(`-> [張り合わせ] 戻した張り合わせ点をやり直しました（${_align.pairs.length}組）`);
     if(typeof showToast === 'function') showToast(`↷ やり直しました（${_align.pairs.length}組）`, 1600);
     _alignRefresh();
@@ -643,7 +643,7 @@ window.alignPairByName = function() {
         _align.pairs.push(_alignStamp({ src: { x: s.x, y: s.y }, dst: { x: d.x, y: d.y, name }, use: true }));
         added++;
     });
-    if(added) { _align.hist.push(before); if(_align.hist.length > ALIGN_HIST_MAX) _align.hist.shift(); _align.redo = []; } // ↶ 1つ戻す で、まとめて足した組を戻せる
+    if(added) { _align.hist.push(before); if(_align.hist.length > ALIGN_HIST_MAX) _align.hist.shift(); _align.redo = []; _align.histMark = undoMark(); } // ↶ 1つ戻す で、まとめて足した組を戻せる（このあとの Ctrl+Z は、先にこの組。v5.63.1）
     const more = skipped ? `（同じ点名が2つ以上ある ${skipped}点は、組にしていません）` : '';
     if(added) _editToast(`点名が同じ点を ${added}組、張り合わせ点にしました${more}`);
     else _editToast(`点名が同じ測点が、動かす図形と動かさない図形の両方にありません${more}`);

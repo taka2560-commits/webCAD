@@ -935,6 +935,7 @@ function closeDrawing() {
 }
 function _closeDrawingNow() {
     saveUndo();
+    resetForNewDrawing();
     entities.length = 0;
     if(typeof layoutsClear === 'function') layoutsClear(); // レイアウトも閉じる（↩ で戻せる）
     layers.splice(0, layers.length, {name:'0', color:'#00ffff', visible:true});
@@ -951,11 +952,29 @@ function _closeDrawingNow() {
     render();
 }
 
+// 別の図面に入れ替わるとき（開く・置き換える・閉じる）の片付け。前の図面の点・図形の番号を覚えている機能を、まとめて元に戻す（v5.63.1）。
+// 図形の番号（ID）は図面ごとに 1 から付くので、残すと、開いた図面の関係ない図形を指してしまう
+// （前の図面で選んだまま開くと別の図形が選ばれている・座標一覧の行を消すと別の図形が消える・杭打ちの「済」が別の図形に付く・求積が前の区画のまま など）。
+// 途中のコマンド・選択・求積・点の欄・張り合わせ・杭打ちの順番・相対入力の基準を捨て、前の図面の中身を出しているパネルを閉じる
+const DRAWING_FREE_PANELS = ['画層一括管理', 'ブロック管理', 'オプション', '⭐ お気に入り', '❓ ヘルプ・操作ガイド', '📱 このアプリを渡す', '📡 TS連携']; // 開いたままでよいパネル（図面によらない・自分で描き直す）
+function resetForNewDrawing() {
+    if(cmdState.mode !== 'IDLE') resetCommand();
+    else { cmdState = _makeCmdState(); if(typeof snapToolsReset === 'function') snapToolsReset(); if(typeof updateSelectionBar === 'function') updateSelectionBar(); }
+    if(typeof alignReset === 'function') alignReset();               // 張り合わせ（cad-align.js）
+    if(typeof cogoDrawingReset === 'function') cogoDrawingReset();   // 測量計算の点の欄・求積の対象（cad-cogo-ui.js）
+    if(typeof stakeDrawingReset === 'function') stakeDrawingReset(); // 杭打ちの順番（cad-stake.js）
+    if(typeof snapSetLastInput === 'function') snapSetLastInput(null); // 相対入力（@）の基準（cad-snap.js）
+    if(typeof _pings !== 'undefined') _pings = [];                   // ピンの知らせの波（cad-ping.js）
+    const p = document.getElementById('property-panel'), t = document.getElementById('property-panel-title');
+    if(p && p.style.display === 'flex' && t && !DRAWING_FREE_PANELS.includes(t.textContent)) hidePropertyPanel();
+}
+
 // 図面名の表示更新
 function setDrawingName(name) {
     // 別の図面になったら、前の図面の「色をまとめて変える」の選び（cad-panels.js）と座標読取の拡大の中心は使わない（v5.52）
     if(typeof lmBulkReset === 'function') lmBulkReset();
     if(typeof alignReset === 'function') alignReset(); // 張り合わせの途中もやめる（動かす図形は前の図面のもの。cad-align.js）
+    if(typeof window.updateBlockManagerContent === 'function') setTimeout(() => window.updateBlockManagerContent(), 0); // 開いたままのブロック管理も、開いた図面のものに
     if(typeof typeViewSync === 'function') setTimeout(() => typeViewSync(true), 0); // 開いた図面が種類で絞ってあれば、上のバーの 👁 に印（図形を入れ終えてから。cad-typeview.js）
     window._fsZoomAnchor = null;
     if(typeof dropboxDrawingChanged === 'function') dropboxDrawingChanged(name); // Dropbox の保存先（開いた図面のフォルダ）を覚えるか（cad-dropbox.js）
@@ -1044,6 +1063,9 @@ function updateLayerColorDisplay() { document.getElementById('current-layer-colo
 // 50回分の履歴でスマホのブラウザが落ちる恐れがあった。
 // 今は図形を1つずつ文字列（JSON）にして保存し、前の履歴から変わっていない図形は同じ文字列を共有する。
 // → メモリは「図面1枚分 ＋ 変更した図形の分」だけで済む。
+// ↩ の記録の通し番号。記録の数は 50 で頭打ちになるので、「そのあとに別の操作をしたか」は数ではなく、いちばん新しい記録の番号で見る（v5.63.1）
+let _undoNo = 0;
+function undoMark() { const t = undoStack[undoStack.length - 1]; return (t && t.no) || 0; }
 let _undoStrCache = null; // Map<図形ID, 文字列>: 直近の履歴（重複排除の比較用）
 
 // 履歴に残す文字列。bbox（外形）と _hits（寸法の画面上の当たり判定）は描画時に作り直す派生データなので含めない
@@ -1074,7 +1096,7 @@ function _undoSnapshot() {
     const hp = (typeof _helm !== 'undefined' && _helm.src && _helm.pairs.length) ? { src: _helm.src.name, pairs: JSON.stringify(_helm.pairs) } : undefined;
     // 現在の画層の名前（画層の並びが変わる ↩ のときだけ使う。v5.58.3）
     const cur = layers[currentLayerIndex] ? layers[currentLayerIndex].name : undefined;
-    return { v: 2, ids, strs, layers: JSON.stringify(layers), lay: (typeof cadLayouts !== 'undefined') ? cadLayouts : undefined, helm: hp, cur };
+    return { v: 2, ids, strs, layers: JSON.stringify(layers), lay: (typeof cadLayouts !== 'undefined') ? cadLayouts : undefined, helm: hp, cur, no: ++_undoNo };
 }
 function _applyUndoSnapshot(s) {
     if(Array.isArray(s)) { entities = s; } // 旧形式（entities配列のみ）との互換
@@ -1127,5 +1149,5 @@ function saveUndo() {
     // 自動保存トリガー
     if(typeof scheduleAutoSave === 'function') scheduleAutoSave();
 }
-function undo() { if(typeof layoutActive === 'function' && layoutActive()) layoutShowModel(); if(typeof guideNotify === 'function') guideNotify('undo'); if(!undoStack.length){notify('元に戻す操作がありません', 1800);return;} _bumpGeomEpoch(); redoStack.push(_undoSnapshot()); _applyUndoSnapshot(undoStack.pop()); render(); addCommandLog('-> 元に戻す'); if(typeof scheduleAutoSave === 'function') scheduleAutoSave(); if(typeof alignAfterUndo === 'function') alignAfterUndo(); if(typeof typeViewSync === 'function') typeViewSync(true); }
-function redo() { if(typeof layoutActive === 'function' && layoutActive()) layoutShowModel(); if(!redoStack.length){notify('やり直す操作がありません', 1800);return;} _bumpGeomEpoch(); undoStack.push(_undoSnapshot()); _applyUndoSnapshot(redoStack.pop()); render(); addCommandLog('-> やり直し'); if(typeof scheduleAutoSave === 'function') scheduleAutoSave(); if(typeof alignAfterUndo === 'function') alignAfterUndo(); if(typeof typeViewSync === 'function') typeViewSync(true); }
+function undo() { if(typeof layoutActive === 'function' && layoutActive()) layoutShowModel(); if(typeof guideNotify === 'function') guideNotify('undo'); if(!undoStack.length){notify('元に戻す操作がありません', 1800);return;} _bumpGeomEpoch(); const now = _undoSnapshot(); now.of = undoMark(); redoStack.push(now); _applyUndoSnapshot(undoStack.pop()); render(); addCommandLog('-> 元に戻す'); if(typeof scheduleAutoSave === 'function') scheduleAutoSave(); if(typeof alignAfterUndo === 'function') alignAfterUndo(); if(typeof typeViewSync === 'function') typeViewSync(true); }
+function redo() { if(typeof layoutActive === 'function' && layoutActive()) layoutShowModel(); if(!redoStack.length){notify('やり直す操作がありません', 1800);return;} _bumpGeomEpoch(); const next = redoStack.pop(), now = _undoSnapshot(); if(next.of) now.no = next.of; /* 戻す前と同じ記録になる */ undoStack.push(now); _applyUndoSnapshot(next); render(); addCommandLog('-> やり直し'); if(typeof scheduleAutoSave === 'function') scheduleAutoSave(); if(typeof alignAfterUndo === 'function') alignAfterUndo(); if(typeof typeViewSync === 'function') typeViewSync(true); }

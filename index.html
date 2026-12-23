@@ -160,7 +160,7 @@
         #btn-osnap.active { color:var(--green);background:rgba(0,255,136,0.15);border-color:var(--green); box-shadow:0 0 8px rgba(0,255,136,0.2); }
         
         #osnap-panel { display:none; position:fixed; bottom:55px; right:10px; background:var(--panel-bg); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border:1px solid var(--border-color); padding:14px; border-radius:var(--r-card); z-index:999999 !important; box-shadow:0 10px 40px rgba(0,0,0,0.5); pointer-events:auto; }
-        #osnap-panel { width:min(320px, calc(100vw - 16px)); max-height:calc(100vh - 80px); overflow-y:auto; padding:12px !important; }
+        #osnap-panel { box-sizing:border-box; width:min(346px, calc(100vw - 10px)); max-height:calc(100vh - 80px); overflow-y:auto; padding:12px !important; }
         #osnap-panel .osnap-sec { font-size:11px; font-weight:700; color:#aaa; margin:2px 0 6px; }
         #osnap-panel .osnap-sec:not(:first-child) { margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.1); }
         #osnap-panel .osnap-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px 10px; }
@@ -238,7 +238,9 @@
         /* 全画面コントロールパネル（案C: 右下固定・間隔拡大） */
         #fs-controls {
             position: fixed; bottom: 20px; right: 14px; z-index: 100001;
-            display: flex; flex-direction: column; align-items: flex-end; gap: 12px;
+            display: flex; flex-direction: column; align-items: center; gap: 12px;
+            /* 画面の高さに収まらないとき（スマホの横向き・大きいボタン）は、残りを左の列に折り返す（v5.63.1。以前は OSNAP が画面の上に出て、押せなかった） */
+            flex-wrap: wrap-reverse; align-content: flex-start; max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px);
         }
         #fs-controls button {
             width: 46px; height: 46px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.25);

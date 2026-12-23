@@ -961,11 +961,13 @@ window.toggleOsnapPanel = function(e) {
         p.style.display = 'block';
         if(e && e.target) {
             const rect = e.target.getBoundingClientRect();
-            // ボタンの上側に展開するよう、bottom基準で位置を設定
-            const bottomPos = window.innerHeight - rect.top + 5;
-            p.style.bottom = bottomPos + 'px';
-            p.style.top = 'auto';
-            p.style.maxHeight = Math.max(160, rect.top - 15) + 'px'; // ボタンより上に収まる高さ（中身はスクロール）
+            // ふつうはボタンの上に開く。上が狭く下のほうが広いとき（スマホを横にした全画面では、ボタンが画面の上のほうにある）は下に開く（v5.63.1）。
+            // 高さは空いている所まで（余白・枠を含む。中身はスクロール）
+            const up = rect.top - 10, down = window.innerHeight - rect.bottom - 10;
+            const above = up >= 240 || up >= down;
+            p.style.bottom = above ? (window.innerHeight - rect.top + 5) + 'px' : 'auto';
+            p.style.top = above ? 'auto' : (rect.bottom + 5) + 'px';
+            p.style.maxHeight = Math.max(80, above ? up : down) + 'px';
             let leftPos = rect.left - 60; // ボタンより少し左側を基準
             // 画面の左右どちらにもはみ出さないよう調整（パネルの幅は中身で決まる）
             leftPos = Math.min(leftPos, window.innerWidth - p.offsetWidth - 5);

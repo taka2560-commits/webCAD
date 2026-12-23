@@ -119,8 +119,11 @@ function _buildSaveData(name) {
 function applyProjectData(data) {
     if (!data) return false;
     if (typeof typeViewSyncSoon === 'function') typeViewSyncSoon(); // 開いた図面が種類で絞ってあるかを、上のバーの 👁 の印に合わせる（図形を入れ終えてから。cad-typeview.js）
+    // 練習ツアーの途中なら、先に終える（v5.63.1。以前は、ツアーを終えたときに前の図面に戻り、開いた図面が消えた。そのまま保存すると、開いた名前で上書きしていた）
+    if (typeof guideBeforeFileOpen === 'function') guideBeforeFileOpen();
     // レイアウトを見ていたら、先にモデルに戻る（あとで前の図面のモデルの位置に戻され、開いた図面の表示の位置が消えていた）
     if (typeof layoutShowModel === 'function') layoutShowModel(true);
+    if (typeof resetForNewDrawing === 'function') resetForNewDrawing(); // 途中のコマンド・選択・前の図面を指しているパネルを片付ける（cad-core.js。v5.63.1）
     // エンティティ
     if (data.entities) entities = data.entities;
     else entities = [];

@@ -726,6 +726,7 @@ window.helmPlaceTable = function() {
         ['縮尺', sol.mode === 'rigid' ? '1（1/1）' : `${sol.scale.toFixed(8)}${acc ? ` ±${cogoFix(sol.sScale * 1e6, 1)}ppm` : ''}`],
         ['標準偏差 σ₀', acc ? `${cogoFix(sol.sigma0 * 1000, 1)} mm（自由度 ${sol.dof}）` : '―'],
         ['点の精度（目安）', st.min !== null ? `${cogoFix(st.min * 1000, 1)}〜${cogoFix(st.max * 1000, 1)} mm` : '―']];
+    saveUndo(); // 画層を作る前に記録する（あとだと、↩ で戻しても空の画層だけ残る。v5.63.1）
     const t = cogoGridTable({ left: maxX + h * 3, top: maxY, h, layer: _ensureSurveyLayer(HELM_LAYER_TABLE, '#ffffff'),
         title: 'ヘルマート変換（' + (sol.mode === 'rigid' ? '1/1' : '縮尺あり') + '）　' + _helmBaseName(),
         cols: [{ head: 'No', align: 'center' }, { head: 'SIMA の点', align: 'left' }, { head: '図面の点', align: 'left' }, { head: 'ΔX mm', align: 'right' }, { head: 'ΔY mm', align: 'right' }, { head: '較差 mm', align: 'right' }],

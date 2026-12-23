@@ -262,7 +262,7 @@ async function loadSdrFile(file) {
             return null;
         }
         const n = sdrAddToDrawing(r);
-        setDrawingName(file.name);
+        if(typeof _importMode === 'undefined' || _importMode !== 'append') setDrawingName(file.name); // 今の図面に追加したときは、図面の名前を変えない（v5.63.1）
         zoomExtents();
         render();
         const msg = `SDR読み込み（${r.format === 20 ? 'SDR2x' : 'SDR33'}）: 測点 ${n}点` + (r.obsCount ? `（観測から計算 ${r.obsCount}件・器械点 ${r.stations.length}）` : '') +
