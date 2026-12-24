@@ -18,7 +18,7 @@ const COGO_SLOT_LABELS = {
     AA: ['点A', 'A'], AB: ['点B', 'B'], DA: ['点A', 'A'], DB: ['点B', 'B'],
 };
 const _cogo = {
-    tab: 'area', ptMode: 'xy', intMode: 'll', landMode: 'cm', ddSide: 'right',
+    tab: 'area', ptMode: 'xy', intMode: 'll', landMode: 'cm', ddSide: 'right', areaUnit: 'm2',
     slots: {},    // 点の欄 → { x, y, name, snapped }（図面の座標）
     vals: {},     // 数値・文字の欄（描き直しても入力が消えないように覚えておく）
     pick: null,   // 点の指定中 { keys: [...], i }
@@ -67,6 +67,7 @@ window.cogoSetIntMode = function(m) { _cogoStopPick(); _cogo.intMode = m; _cogoR
 // 入力で変わるのは重ね表示だけなので、図形は描き直さない
 window.cogoSetDdSide = function(s) { _cogo.ddSide = s === 'left' ? 'left' : 'right'; _cogoUpdateResult(); renderOverlay(); };
 window.cogoSetLandMode = function(m) { _cogo.landMode = m === 'm' ? 'm' : 'cm'; _cogoUpdateResult(); };
+window.cogoSetAreaUnit = function(u) { _cogo.areaUnit = ['m2', 'tsubo', 'ha', 'both'].includes(u) ? u : 'm2'; _cogoUpdateResult(); }; // 図面に記入する面積の単位（v5.64）
 window.cogoValInput = function(id, v) { _cogo.vals[id] = v; _cogoUpdateResult(); renderOverlay(); };
 
 function _cogoNote(text) { return `<div class="cogo-note">${text}</div>`; }
@@ -326,6 +327,8 @@ function _cogoAreaHtml() {
     h += `<div class="prop-row cogo-row"><div class="prop-label cogo-label">地積の端数</div><select class="prop-val" onchange="cogoSetLandMode(this.value)" style="min-width:0;">
         <option value="cm" ${_cogo.landMode === 'cm' ? 'selected' : ''}>0.01㎡未満を切り捨て</option>
         <option value="m" ${_cogo.landMode === 'm' ? 'selected' : ''}>1㎡未満を切り捨て（宅地・鉱泉地以外で10㎡超）</option></select></div>`;
+    h += `<div class="prop-row cogo-row"><div class="prop-label cogo-label">記入の単位</div><select class="prop-val" id="cogo-area-unit" onchange="cogoSetAreaUnit(this.value)" style="min-width:0;" title="「面積を記入」で図面に書く単位">
+        ${[['m2', '㎡'], ['tsubo', '坪'], ['ha', 'ha'], ['both', '㎡と坪']].map(([k, t]) => `<option value="${k}" ${_cogo.areaUnit === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`;
     return h;
 }
 function _cogoAreaResultHtml() {
@@ -337,12 +340,13 @@ function _cogoAreaResultHtml() {
     const foot = cogoAreaFooter(t, _cogo.landMode);
     let h = `<div class="cogo-table-wrap"><table class="cogo-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
     h += '<div class="cogo-kv">' + foot.map(([k, v], i) => `<div>${k}</div><div class="${i === 2 ? 'cogo-big' : ''}">${v}</div>`).join('') +
+        `<div>坪</div><div>${cogoTsubo(foot[2][1])}</div><div>ha</div><div>${cogoHectare(foot[2][1])}</div>` + // 地積から（坪 = 地積 × 0.3025・ha = 地積 ÷ 10000。v5.64）
         `<div>周長（m）</div><div>${cogoFix(t.perimeter, 3)}（${t.rows.length}点）</div></div>`;
     if(d.twisted) h += '<div class="cogo-warn">⚠ 辺が交わっています。頂点の順番を確かめてください（このままでは面積が正しくありません）</div>';
     h += `<div class="cogo-btns">
         <button class="prop-btn" onclick="cogoPlaceAreaTable()">📋 求積表を図面に置く</button>
         <button class="prop-btn btn-sub" onclick="cogoWriteSides()">📏 辺長を記入</button>
-        <button class="prop-btn btn-sub" onclick="cogoWriteArea()">㎡ 面積を記入</button>
+        <button class="prop-btn btn-sub" onclick="cogoWriteArea()" title="区画の中に、地積を「記入の単位」で書く">㎡ 面積を記入</button>
         <button class="prop-btn btn-sub" onclick="cogoExportAreaCsv()">📄 CSV出力</button>` +
         // 点を順番に指定した形（図形が無い）は、閉じたポリラインとして図面に描ける
         ((_cogoAreaIsPicked() && !_cogo.areaPick) ? '<button class="prop-btn btn-sub" id="cogo-area-pline" onclick="cogoAreaToPline()" title="指定した点をつないだ閉じたポリラインを、今の画層に描く（区画名を入れてあれば、区画の名前にする）">⬡ ポリラインにする</button>' : '') + '</div>';
@@ -560,7 +564,7 @@ window.cogoWriteSides = function() {
 window.cogoWriteArea = function() {
     const d = _cogoAreaData();
     if(!d) return;
-    const wp = _cogo.area.pts, text = cogoLandArea(d.t.area, _cogo.landMode) + '㎡';
+    const wp = _cogo.area.pts, text = cogoAreaUnitText(d.t.area, _cogo.landMode, _cogo.areaUnit);
     saveUndo(); // 画層を作る前に記録する（あとだと、↩ で戻しても空の画層だけ残る。v5.63.1）
     _cogoPushGroup([cogoAreaLabelEntity(wp, cogoNoteHeight(wp), _ensureSurveyLayer(COGO_LAYER_NOTE, '#00ffff'), text)], 'aream', '面積');
     addCommandLog(`-> 面積を記入しました: ${text}`);

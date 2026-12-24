@@ -737,6 +737,48 @@
         .cogo-kv > div.cogo-big { color:var(--cyan); font-weight:bold; font-size:13px; }
         .cogo-btns { display:flex; flex-wrap:wrap; gap:6px; }
         .cogo-btns .prop-btn { flex:1 1 45%; margin-top:0; min-height:36px; font-size:12px; }
+        .cogo-btns .prop-btn:disabled { opacity:0.45; cursor:default; }
+        /* 設計と実測の比べ（cad-compare.js）: ずれの表。数は右にそろえ、点名は長いと … で切る（title に全部） */
+        .cmp-src { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .cmp-wrap { max-height:min(46vh, 420px); overflow:auto; border:1px solid var(--border-2); border-radius:var(--r-sub); }
+        .cmp-wrap:focus-visible { outline:2px solid var(--cyan); outline-offset:1px; }
+        .cmp-table { width:100%; border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums; }
+        .cmp-table th { position:sticky; top:0; background:linear-gradient(var(--panel-2), var(--panel-2)), #1e2228; color:var(--dim); font-weight:600; font-size:11px; padding:5px 6px; text-align:right; white-space:nowrap; }
+        .cmp-table td { padding:6px 6px; text-align:right; font-family:Consolas,monospace; white-space:nowrap; border-top:1px solid rgba(255,255,255,0.07); }
+        .cmp-table td:first-child, .cmp-table th:first-child { text-align:center; width:1.6em; padding-right:0; color:var(--green); }
+        .cmp-table .cmp-name { text-align:left; font-family:inherit; max-width:7.5em; overflow:hidden; text-overflow:ellipsis; }
+        .cmp-table tbody tr { cursor:pointer; }
+        .cmp-table tr.cmp-over td { color:#ff8a8a; }
+        .cmp-table tr.cmp-over td:first-child { color:#ff5a5a; font-weight:bold; }
+        .cmp-table tr.cmp-focus td { background:rgba(var(--hl-rgb),0.14); }
+        @media (hover: hover) and (pointer: fine) { .cmp-table tbody tr:hover td { background:rgba(var(--hl-rgb),0.08); } }
+        .cogo-kv > div.cmp-ng { color:#ff5a5a; font-weight:bold; }
+        /* PC の右クリックメニュー（cad-ctxmenu.js）。すぐ出す（動きは付けない。何度も使うので） */
+        .ctx-menu { position:fixed; z-index:1000005; min-width:216px; max-width:min(320px, calc(100vw - 8px)); max-height:calc(100vh - 8px); overflow:auto; padding:5px; background:rgb(var(--float-rgb)); border:1px solid var(--border-1); border-radius:var(--r-sub); box-shadow:0 10px 28px rgba(0,0,0,0.55); font:13px 'Segoe UI','Yu Gothic UI',sans-serif; color:var(--text-color); user-select:none; outline:none; }
+        .ctx-menu[hidden] { display:none; }
+        .ctx-item { display:flex; align-items:center; gap:16px; width:100%; min-height:28px; padding:4px 10px; background:none; border:0; border-radius:5px; color:inherit; font:inherit; text-align:left; cursor:default; }
+        .ctx-item .ctx-label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .ctx-hint { flex:0 0 auto; font-size:11px; color:var(--mute); font-variant-numeric:tabular-nums; }
+        .ctx-item.danger { color:var(--warn); }
+        .ctx-item:disabled, .ctx-chip:disabled { color:var(--mute); opacity:0.6; }
+        .ctx-item:focus-visible, .ctx-chip:focus-visible { outline:none; background:rgba(var(--hl-rgb),0.32); }
+        @media (hover: hover) and (pointer: fine) { .ctx-item:not(:disabled):hover, .ctx-chip:not(:disabled):hover { background:rgba(var(--hl-rgb),0.24); } }
+        .ctx-sep { height:1px; margin:4px 6px; background:var(--border-2); }
+        .ctx-head { padding:5px 10px 2px; font-size:11px; color:var(--dim); }
+        .ctx-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:3px; padding:2px 4px 4px; }
+        .ctx-chip { min-height:26px; padding:2px 6px; background:var(--btn-glass); border:1px solid var(--border-2); border-radius:5px; color:inherit; font:inherit; font-size:12px; white-space:nowrap; cursor:default; }
+        /* 文字の検索・置換（cad-select.js）: 見つけた文字の一覧。長い文字は … で切る（title に全部） */
+        .find-list { display:flex; flex-direction:column; max-height:min(40vh, 340px); overflow:auto; border:1px solid var(--border-2); border-radius:var(--r-sub); }
+        .find-list:focus-visible { outline:2px solid var(--cyan); outline-offset:1px; }
+        .find-row { display:flex; align-items:center; gap:8px; min-height:38px; padding:6px 10px; background:none; border:0; border-top:1px solid rgba(255,255,255,0.07); color:#e0e0e0; font:inherit; font-size:13px; text-align:left; cursor:pointer; flex:0 0 auto; }
+        .find-row:first-child { border-top:0; }
+        .find-row.active { background:rgba(var(--hl-rgb),0.16); }
+        .find-row:focus-visible { outline:2px solid var(--cyan); outline-offset:-2px; }
+        @media (hover: hover) and (pointer: fine) { .find-row:hover { background:rgba(var(--hl-rgb),0.08); } }
+        .find-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .find-text mark { background:rgba(255,204,0,0.35); color:inherit; border-radius:2px; padding:0 1px; }
+        .find-meta { flex:0 0 auto; max-width:38%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--dim); }
+        .cogo-kv > div.cmp-ok { color:var(--green); }
         .cogo-table-wrap { overflow:auto; max-height:34vh; border:1px solid var(--border-2); border-radius:var(--r-sub); }
         .cogo-table { border-collapse:collapse; font-size:11px; font-family:Consolas,monospace; white-space:nowrap; }
         .cogo-table th { position:sticky; top:0; background:var(--btn-fill); color:var(--dim); font-weight:600; padding:4px 6px; border-bottom:1px solid var(--border-1); }
@@ -1196,6 +1238,8 @@
                 <button class="menu-item-btn" data-fav="COGO" onclick="showCogoPanel(); toggleTopMenu();" title="求積（座標法）・逆計算・点の追加（方向角と距離）・交点">🧮 測量計算</button>
                 <button class="menu-item-btn" data-fav="TS" onclick="showTsPanel(); toggleTopMenu();" title="ソキアのトータルステーションと SDR ファイル・通信（USB・Bluetooth）で受け渡し">📡 TS連携</button>
                 <button class="menu-item-btn" data-fav="STAKE" onclick="showStakePanel(); toggleTopMenu();" title="杭を順に選び、現在地（GNSS）または器械点から、距離と向き・夾角を案内">📍 杭打ち</button>
+                <button class="menu-item-btn" data-fav="STATION" onclick="toggleTopMenu(); showStationPanel();" title="中心線（線分・ポリライン）に沿った測点（No.＋追加距離）と、左右の離れ。点 → 測点・測点 → 点・中間杭の一括作成">🛣 測点と離れ</button>
+                <button class="menu-item-btn" data-fav="COMPARE" onclick="toggleTopMenu(); showComparePanel();" title="設計の点と実測の点を点名で突き合わせて、ΔX・ΔY・ずれ・高さの差を出す（許容差の判定・CSV・PDF）">⚖ 設計と実測</button>
                 <button class="menu-item-btn" data-fav="PHOTO" onclick="showPhotoPanel(); toggleTopMenu();" title="図面の場所にピンを立てて、メモと写真を付ける（写真台帳 PDF）">📷 写真・メモ</button>
                 <button class="menu-item-btn" data-fav="GNSS" onclick="toggleGnss(); toggleTopMenu();">🛰 現在地</button>
                 <button class="menu-item-btn" data-fav="AIREAD" onclick="toggleTopMenu(); showAireadPanel();" title="紙の座標表・野帳・スキャンした PDF の写真から、点番号・点名・X・Y・標高を Claude が読み取り、表で確かめてから座標一覧に入れます（自分の Claude の API キーが要ります）">📷 座標表を読む</button>
@@ -1226,6 +1270,8 @@
                 <button class="menu-item-btn" data-fav="OPTIONS" onclick="showOptionsPanel(); toggleTopMenu();">⚙ オプション</button>
                 <button class="menu-item-btn" data-fav="BLOCKS" onclick="showBlockManagerPanel(); toggleTopMenu();">🧩 ブロック管理</button>
                 <button class="menu-item-btn" data-fav="TEXTSIZE" onclick="showTextSizePanel(); toggleTopMenu();" title="文字の高さをまとめて変える（選んだ文字・画層・すべて。点名・寸法の値・今の高さで絞れる）">🔠 文字の大きさ</button>
+                <button class="menu-item-btn" data-fav="FIND" onclick="toggleTopMenu(); showFindPanel();" title="図面の文字・点名を探して、その場所へ。まとめて置き換えも">🔎 文字の検索・置換</button>
+                <button class="menu-item-btn" data-fav="QSELECT" onclick="toggleTopMenu(); showQuickSelectPanel();" title="種類・画層・色・文字で絞って、図形をまとめて選ぶ">⚡ クイック選択</button>
                 <button class="menu-item-btn" data-fav="MAP" onclick="showUnderlayPanel(); toggleTopMenu();" title="国土地理院の地図・下絵の画像を図面の下に表示">🗺 地図・下絵</button>
                 <button class="menu-item-btn" onclick="showFavPanel(); toggleTopMenu();" title="よく使うコマンドを、画面に浮かぶボタンに登録（ボタンの長押しでも登録）">⭐ お気に入り</button>
                 <button class="menu-item-btn" data-fav="SHAREAPP" onclick="showShareAppPanel(); toggleTopMenu();" title="このアプリのリンクを QR コードで出す（相手がカメラで読み取ると開く）">📱 このアプリを渡す</button>
@@ -1244,6 +1290,7 @@
         <button class="tool-btn" onclick="toggleCommand('TEXT')" title="文字 (T)"><div class="tool-icon">A</div><span class="tool-lbl">文字</span><div class="tool-cmd">TEXT</div></button>
         <button class="tool-btn" onclick="toggleCommand('HATCH')" title="ハッチング (H)"><div class="tool-icon" style="background:repeating-linear-gradient(45deg, transparent, transparent 2px, #fff 2px, #fff 3px); width:14px; height:14px; margin-bottom:1px;"></div><span class="tool-lbl">塗潰</span><div class="tool-cmd">HATCH</div></button>
         <button class="tool-btn" onclick="toggleCommand('POINT')" title="点 (PO) - タップした所に測点を置き、座標一覧に入れる"><div class="tool-icon">⊙</div><span class="tool-lbl">点</span><div class="tool-cmd">POINT</div></button>
+        <button class="tool-btn" onclick="toggleCommand('LEADER')" title="引出線 (LE) - 矢印の先 → 文字の位置。矢印・線・文字をひとまとまりで描く"><div class="tool-icon">↙</div><span class="tool-lbl">引出線</span><div class="tool-cmd">LEADER</div></button>
         
         <div class="tool-sep"></div>
         
@@ -1261,6 +1308,8 @@
         <button class="tool-btn" onclick="toggleCommand('BREAK')" title="分割 (BR) - 点で分ける・等分する"><div class="tool-icon" style="color:#ffff00;">÷</div><span class="tool-lbl">分割</span><div class="tool-cmd">BREAK</div></button>
         <button class="tool-btn" onclick="toggleCommand('JOIN')" title="結合 (J) - つながった線を1本に"><div class="tool-icon" style="color:#ffff00;">⋈</div><span class="tool-lbl">結合</span><div class="tool-cmd">JOIN</div></button>
         <button class="tool-btn" onclick="toggleCommand('FILLET')" title="角の処理 (F) - フィレット・面取り（隅切り）"><div class="tool-icon" style="color:#ffff00;">╭</div><span class="tool-lbl">角処理</span><div class="tool-cmd">FILLET</div></button>
+        <button class="tool-btn" onclick="toggleCommand('STRETCH')" title="ストレッチ (S) - 囲んだ範囲の中の点だけを動かして、図形を伸ばす・縮める"><div class="tool-icon" style="color:#ffff00;">⇹</div><span class="tool-lbl">ストレ</span><div class="tool-cmd">STRETCH</div></button>
+        <button class="tool-btn" onclick="toggleCommand('MATCHPROP')" title="プロパティコピー (MA) - 図形の画層・色・線種・線の太さ・文字の高さを、ほかの図形に写す"><div class="tool-icon" style="color:#ffff00;">🖌</div><span class="tool-lbl">Pコピー</span><div class="tool-cmd">MATCHPROP</div></button>
         
         <div class="tool-sep"></div>
         
@@ -1489,6 +1538,8 @@
         <button class="sel-btn" onclick="hideSelectedEntities()" title="選択図形を非表示">🚫 隠す</button>
         <button id="sel-textsize-btn" class="sel-btn" onclick="showTextSizePanel('sel')" title="選んだ文字の大きさをまとめて変える" style="display:none;">🔠 文字</button>
         <button id="sel-group-btn" class="sel-btn green" onclick="toggleGroupOfSelection()">🧩 グループ化</button>
+        <button class="sel-btn" onclick="selectSimilar()" title="選んだ図形と、同じ種類・同じ画層の図形をすべて選ぶ">≋ 類似</button>
+        <button id="sel-match-btn" class="sel-btn" onclick="issueCommand('MATCHPROP')" title="選んだ図形の画層・色・線種などを、ほかの図形に写す（1つ選んだとき）">🖌 Pコピー</button>
         <button class="sel-btn" onclick="zoomToSelection()" title="選択図形へズーム">🔍</button>
         <button class="sel-btn" onclick="clearSelection(); render();" title="選択解除">✕</button>
     </div>
@@ -1549,12 +1600,18 @@
     <script src="cad-sdr.js"></script>
     <script src="cad-ts.js"></script>
     <script src="cad-stake.js"></script>
+    <script src="cad-station.js"></script>
+    <script src="cad-compare.js"></script>
     <script src="cad-print.js"></script>
+    <script src="cad-layout-print.js"></script>
     <script src="cad-underlay.js"></script>
     <script src="cad-photo.js"></script>
     <script src="cad-editgeom.js"></script>
     <script src="cad-edit.js"></script>
     <script src="cad-grip.js"></script>
+    <script src="cad-modify.js"></script>
+    <script src="cad-select.js"></script>
+    <script src="cad-ctxmenu.js"></script>
     <script src="cad-subview.js"></script>
     <script src="cad-helmert.js"></script>
     <script src="cad-helmert-rev.js"></script>

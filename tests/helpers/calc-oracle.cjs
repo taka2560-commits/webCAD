@@ -449,3 +449,69 @@ module.exports = {
     ucsToWcs, wcsToUcs, affine, rotateAbout, scaleAbout, mirrorAcross, surveyToWcs, wcsToSurvey,
     tsReduce, dmsText,
 };
+
+// ===== 測点と離れ（v5.64）: 中心線（折れ線）に沿った長さと、左右の離れ =====
+// アプリは内積・外積で求める。ここは、辺ごとに「辺を +X 軸に重ねる回転」（atan2・cos・sin）で求める。
+// 足が角に止まるとき（角の外側のくさび形）の左右は、角のまわりの角度の大小で決める（入ってくる辺の逆向き → 出ていく辺 の間が左）。
+function _ccw(from, to) { let d = (to - from) % (2 * Math.PI); if(d < 0) d += 2 * Math.PI; return d; }
+// P: [{x,y}]（同じ点の続きは無いこと）、p: 点。戻り値 { s, off（右が＋）, d, tie（ほかの辺とほぼ同じ近さで、どちらとも言えない）, edge（左右が決めにくい） }
+function stationProjectO(P, p) {
+    const n = P.length, cands = [];
+    let cum = 0;
+    for(let i = 0; i < n - 1; i++) {
+        const a = P[i], b = P[i + 1], L = Math.hypot(b.x - a.x, b.y - a.y), th = Math.atan2(b.y - a.y, b.x - a.x);
+        const dx = p.x - a.x, dy = p.y - a.y, t0 = dx * Math.cos(th) + dy * Math.sin(th), nn = -dx * Math.sin(th) + dy * Math.cos(th); // 辺に沿う長さ・左への離れ
+        let t = t0;
+        if(t < 0 && i > 0) t = 0;
+        if(t > L && i < n - 2) t = L;
+        cands.push({ i, t, t0, nn, L, th, s: cum + t, d: Math.hypot(t0 - t, nn) });
+        cum += L;
+    }
+    let best = cands[0];
+    cands.forEach((c) => { if(c.d < best.d) best = c; });
+    const tie = cands.some((c) => c !== best && Math.abs(c.d - best.d) < 1e-6 && Math.abs(c.s - best.s) > 1e-6);
+    let off, edge;
+    if(best.t !== best.t0) { // 角に止まった: 角のまわりの角度で左右を決める
+        const atEnd = best.t0 > best.L, v = atEnd ? P[best.i + 1] : P[best.i];
+        const thIn = atEnd ? best.th : cands[best.i - 1].th, thOut = atEnd ? cands[best.i + 1].th : best.th;
+        const ap = Math.atan2(p.y - v.y, p.x - v.x), wLeft = _ccw(thOut, thIn + Math.PI), wp = _ccw(thOut, ap); // 出ていく辺から左回りに測る
+        edge = Math.min(wp, Math.abs(wp - wLeft), 2 * Math.PI - wp) < 1e-6 || wLeft < 1e-6 || wLeft > 2 * Math.PI - 1e-6;
+        off = (wp < wLeft ? -1 : 1) * best.d;
+    } else { off = -best.nn; edge = Math.abs(best.nn) < 1e-9; }
+    return { s: best.s, off, d: best.d, tie, edge, total: cum };
+}
+// 始点から s の所で、右へ off 離れた点（極座標: 辺の向きの角度と、右向き＝角度 − 90°）
+function stationPointO(P, s, off) {
+    const n = P.length;
+    let cum = 0, k = n - 2;
+    const Ls = [];
+    for(let i = 0; i < n - 1; i++) Ls.push(Math.hypot(P[i + 1].x - P[i].x, P[i + 1].y - P[i].y));
+    const total = Ls.reduce((a, b) => a + b, 0);
+    if(s < 0) k = 0;
+    else if(s <= total) { let c = 0; for(let i = 0; i < n - 1; i++) { if(s < c + Ls[i]) { k = i; break; } c += Ls[i]; } }
+    for(let i = 0; i < k; i++) cum += Ls[i];
+    const th = Math.atan2(P[k + 1].y - P[k].y, P[k + 1].x - P[k].x), t = s - cum, r = th - Math.PI / 2;
+    return { x: P[k].x + t * Math.cos(th) + off * Math.cos(r), y: P[k].y + t * Math.sin(th) + off * Math.sin(r), total };
+}
+// 追加距離（mm の整数）→ 「No.3+12.345」（整数だけで組み立てる）
+function stationNameO(distMm, pitchMm) {
+    const f3 = (u) => String(u / 1000n) + '.' + String(u % 1000n).padStart(3, '0');
+    const u = BigInt(distMm), p = BigInt(pitchMm);
+    if(u < 0n) return 'No.0-' + f3(-u);
+    const no = u / p, r = u % p;
+    return 'No.' + String(no) + (r ? '+' + f3(r) : '');
+}
+// 坪（地積の文字 × 0.3025 を 0.01坪未満で切り捨て）・ha（÷ 10000）: 文字と大きな整数だけで
+function tsuboO(landText) {
+    const [ip, fp = ''] = String(landText).split('.');
+    const c = BigInt(ip + (fp + '00').slice(0, 2)) * 3025n / 10000n; // 0.01㎡ の数 × 0.3025 ＝ 0.01坪 の数（切り捨て）
+    return String(c / 100n) + '.' + String(c % 100n).padStart(2, '0');
+}
+function hectareO(landText) {
+    const [ip, fp = ''] = String(landText).split('.');
+    const digits = (ip + (fp + '00').slice(0, 2)).padStart(7, '0'); // 0.01㎡ の数。ha は小数点を6つ左へ
+    let frac = digits.slice(-6);
+    if(frac.endsWith('00')) frac = frac.slice(0, 4); else if(frac.endsWith('0')) frac = frac.slice(0, 5);
+    return String(BigInt(digits.slice(0, -6))) + '.' + frac;
+}
+Object.assign(module.exports, { stationProjectO, stationPointO, stationNameO, tsuboO, hectareO });

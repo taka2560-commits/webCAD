@@ -523,9 +523,20 @@ function isAppleTouchDevice(ua) {
 function fileAcceptFor(accept) { return isAppleTouchDevice() ? '' : accept; }
 function addCommandLog(t) { const d=document.createElement('div'); d.textContent=(typeof cadMaskSecrets === 'function') ? cadMaskSecrets(t) : t; /* キーに見える文字は隠す（cad-errors.js） */ commandLog.appendChild(d); commandLog.scrollTop=commandLog.scrollHeight; }
 function setPrompt(t) { document.getElementById('command-prompt').textContent=t; updateCommandPill(); if(typeof guideNotify === 'function') guideNotify('mode'); }
+// ===== あとから足した機能の受け口（v5.64） =====
+// 測点と離れ・引出線・ストレッチ・プロパティコピーなどが、点の入力・コマンド・☑確定・重ね表示・片付けを受け取る。
+// def: { point(mode, wcs, fromMouse), command(cmd), confirm(), overlay(), reset(前の段階), cancelled(前の段階), drawingReset(), base(mode) }
+//   point・command・confirm は、処理したら true を返す（ほかの処理に渡さない）
+const CMD_EXT = [];
+function cmdExtRegister(def) { CMD_EXT.push(def); }
+function cmdExtCall(name, a, b, c) { for(const d of CMD_EXT) { if(typeof d[name] === 'function' && d[name](a, b, c)) return true; } return false; }
+function cmdExtEach(name, a) { CMD_EXT.forEach((d) => { if(typeof d[name] === 'function') d[name](a); }); }
+function cmdExtFirst(name, a) { for(const d of CMD_EXT) { if(typeof d[name] === 'function') { const r = d[name](a); if(r) return r; } } return null; }
 function resetCommand() {
     const wasAreaPts = !!cmdState && cmdState.mode === 'WAITING_DIMCOGO_AREA';
+    const _extPrev = cmdState ? cmdState.mode : 'IDLE';
     cmdState=_makeCmdState();
+    cmdExtEach('reset', _extPrev);
     // 求積の点を順番に指定している途中で段階を離れた（❌終了・右クリック・ほかのコマンド）: その場で、そこまでの点で締める（cad-cogo-ui.js。v5.62。
     // あとで締めると、そのあいだに選んだ区画・ほかの機能の点の指定と取り違える）
     if(wasAreaPts && typeof _cogoAreaPtsLeft === 'function') _cogoAreaPtsLeft();
@@ -570,7 +581,7 @@ function _adoptIdleHighlight() {
         cmdState.selectedIndices = [cmdState.highlightIdx];
     }
 }
-const _SELECTION_EDIT_COMMANDS = ['E', 'ERASE', 'M', 'MOVE', 'CO', 'COPY', 'RO', 'ROTATE', 'MI', 'MIRROR', 'SC', 'SCALE', 'AR', 'ARRAY', 'J', 'JOIN', 'HALIGN', 'ALIGN', 'AL'];
+const _SELECTION_EDIT_COMMANDS = ['E', 'ERASE', 'M', 'MOVE', 'CO', 'COPY', 'RO', 'ROTATE', 'MI', 'MIRROR', 'SC', 'SCALE', 'AR', 'ARRAY', 'J', 'JOIN', 'HALIGN', 'ALIGN', 'AL', 'MA', 'MATCHPROP', 'SELECTSIMILAR', 'SIMILAR', 'QSELECT'];
 function issueCommand(cmd) {
     if(_SELECTION_EDIT_COMMANDS.includes(String(cmd).toUpperCase())) _adoptIdleHighlight();
     cmdState.highlightIdx=-1; addCommandLog(`コマンド: ${cmd}`); processCommand(cmd);
@@ -965,6 +976,7 @@ function resetForNewDrawing() {
     if(typeof stakeDrawingReset === 'function') stakeDrawingReset(); // 杭打ちの順番（cad-stake.js）
     if(typeof snapSetLastInput === 'function') snapSetLastInput(null); // 相対入力（@）の基準（cad-snap.js）
     if(typeof _pings !== 'undefined') _pings = [];                   // ピンの知らせの波（cad-ping.js）
+    cmdExtEach('drawingReset');                                      // 測点と離れの中心線・比べの表など（v5.64〜）
     const p = document.getElementById('property-panel'), t = document.getElementById('property-panel-title');
     if(p && p.style.display === 'flex' && t && !DRAWING_FREE_PANELS.includes(t.textContent)) hidePropertyPanel();
 }

@@ -456,6 +456,71 @@ async function runOne(browser, v, btn, motion) {
         return bad;
     });
     if (ar.length) fail(run, `求積（点を順番に）: ${ar.join('・')}`);
+    // v5.64 の画面: 測点と離れ・設計と実測・文字の検索・クイック選択・引出線のパネルが、中身（長い点名・大きい座標）を入れても画面に収まり、横にはみ出さない
+    const nf = await page.evaluate(async () => {
+        const bad = [], n0 = entities.length, u0 = undoStack.length, vw = window.innerWidth, vh = window.innerHeight;
+        const fits = (name) => {
+            const p = document.getElementById('property-panel'), r = p.getBoundingClientRect();
+            if (document.getElementById('property-panel-title').textContent !== name) { bad.push(`${name} が開かない`); return; }
+            if (r.left < -2 || r.top < -2 || r.right > vw + 2 || r.bottom > vh + 2) bad.push(`${name} が画面からはみ出す ${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)}`);
+            const c = document.getElementById('property-panel-content');
+            if (c && c.scrollWidth > c.clientWidth + 1) bad.push(`${name} の中身が横にはみ出す ${c.scrollWidth} > ${c.clientWidth}`);
+        };
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        closePropertyPanel(); resetCommand();
+        entities.push({ type: 'PLINE', layer: currentLayerIndex, color: null, points: [{ x: 98765.432, y: -123456.789 }, { x: 98865.432, y: -123456.789 }, { x: 98865.432, y: -123406.789 }] });
+        for (let i = 0; i < 30; i++) entities.push({ type: 'TEXT', layer: currentLayerIndex, color: null, x: 98765 + i, y: -123450, text: 'KBM.No.12+15.500（仮設・再測）の杭 ' + i, height: 1 });
+        ensureEntityIds(); _bumpGeomEpoch();
+        cmdState.highlightIdx = n0; showStationPanel(); cogoSlotTyped('SP', '-123459.289,98795.432', 'station'); await wait(80); fits('🛣 測点と離れ');
+        if (!/No\.1\+10\.000/.test(document.getElementById('sta-result').textContent)) bad.push('測点と離れ: 公共座標の点の測点が No.1+10.000 にならない');
+        stationSetTab('pegs'); stationValInput('offL', '3.5'); stationValInput('offR', '3.5'); await wait(60); fits('🛣 測点と離れ');
+        stationSetTab('p2s'); clearSelection(); closePropertyPanel();
+        showComparePanel(); compareSetDesignSrc('file');
+        compareLoadText('d', '設計_現況平面図_R6補正（提出用・第3回変更）.csv', 'KBM.No.12+15.500（仮設・再測）,-123456.789,98765.432,1234.567\nA2,-123410,98800,10\nT,1,2\n');
+        compareLoadText('m', '実測_2026-12-24.sim', 'KBM.No.12+15.500（仮設・再測）,-123456.777,98765.4275,1234.570\nA2,-123410.0205,98800,10.001\nZ9,5,5\n');
+        await wait(80); fits('⚖ 設計と実測');
+        const tb = document.querySelector('#cmp-result .cmp-table');
+        if (!tb) bad.push('設計と実測: 表が出ない');
+        compareSetDesignSrc('drawing'); _cmp.file.d = null; _cmp.file.m = null; _cmp.res = null; closePropertyPanel();
+        showFindPanel(); findSetQuery('kbm'); await wait(60); fits('🔎 文字の検索・置換');
+        if (_find.items.length !== 30) bad.push(`文字の検索: 30 件のはずが ${_find.items.length} 件`);
+        findSetQuery(''); closePropertyPanel();
+        showQuickSelectPanel(); await wait(40); fits('クイック選択'); closePropertyPanel();
+        processCommand('LE'); await wait(40); fits('引出線 設定'); resetCommand(); closePropertyPanel();
+        entities.length = n0; undoStack.length = u0; _bumpGeomEpoch(); render();
+        return bad;
+    });
+    if (nf.length) fail(run, `v5.64 のパネル: ${nf.join('・')}`);
+    // 右クリックメニュー（v5.64）: マウスのある PC だけ。画面の端で開いても画面に収まる。Esc で閉じる。指で触る画面では出さない
+    {
+        const cv = await rectOf(page, '#cad-canvas');
+        const isPc = await page.evaluate(() => { closePropertyPanel(); resetCommand(); clearSelection(); return ctxMenuIsPc(); });
+        if (!v.touch && !isPc) fail(run, '右クリックメニュー: PC の画面なのに、PC と見なしていません');
+        const pts = [[cv.x + cv.w / 2, cv.y + cv.h / 2], [cv.x + cv.w - 6, cv.y + cv.h - 6]];
+        for (const [x, y] of pts) {
+            await page.mouse.click(x, y, { button: 'right' });
+            await page.waitForTimeout(80);
+            const m = await page.evaluate(() => { const el = document.getElementById('ctx-menu'); if (!el || el.hidden) return null; const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, n: el.querySelectorAll('button').length }; });
+            if (isPc) {
+                if (!m) { fail(run, '右クリックしても、メニューが出ません'); break; }
+                if (!inside(m, vw, vh, 1)) fail(run, `右クリックメニューが画面からはみ出しています ${JSON.stringify(m)}`);
+                if (m.n < 4) fail(run, `右クリックメニューの項目が少なすぎます（${m.n}）`);
+                await page.keyboard.press('Escape');
+                await page.waitForTimeout(40);
+                if (await page.evaluate(() => ctxMenuIsOpen())) fail(run, 'Esc で右クリックメニューが閉じません');
+            } else if (m) { fail(run, '指で触る画面なのに、右クリックメニューが出ました'); await page.evaluate(() => ctxMenuClose()); }
+        }
+        if (isPc) { // コマンドの途中: 右クリックでは終わらず、メニューの「キャンセル」で終わる
+            await page.evaluate(() => processCommand('L'));
+            await page.mouse.click(pts[0][0], pts[0][1], { button: 'right' });
+            await page.waitForTimeout(80);
+            const st = await page.evaluate(() => ({ mode: cmdState.mode, open: ctxMenuIsOpen(), first: (document.querySelector('#ctx-menu .ctx-label') || {}).textContent }));
+            if (st.mode !== 'WAITING_LINE_P1' || !st.open) fail(run, `作図中の右クリック: メニューが出ない・コマンドが終わった ${JSON.stringify(st)}`);
+            await page.evaluate(() => { const b = [...document.querySelectorAll('#ctx-menu .ctx-item')].find((q) => /キャンセル/.test(q.textContent)); if (b) b.click(); });
+            if (await page.evaluate(() => cmdState.mode !== 'IDLE' || ctxMenuIsOpen())) fail(run, '右クリックメニューの「キャンセル」で、コマンドが終わりません');
+        }
+        await page.evaluate(() => { ctxMenuClose(); resetCommand(); clearSelection(); });
+    }
     // 種類で絞る（v5.60）: 画層管理のパネルに種類のボタンが収まり、押すとその種類だけになって、上のバーの 👁 に印が付く。「すべて表示」で戻る
     const tv = await page.evaluate(async () => {
         const bad = [], n0 = entities.length, u0 = undoStack.length;

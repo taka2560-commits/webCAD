@@ -143,11 +143,15 @@ async function pdfBuild(doc, info, compress) {
 /**
  * 印刷の中身（描画命令）を作る。o: 印刷の設定、center: 印刷の中心（図面の座標）、rot: 画面の回転
  * 戻り値: { W, H（pt）, content, count（描いた図形の数） }
+ * lay（任意。レイアウトの PDF。cad-layout-print.js）: { W, H（用紙の mm）, passes: [{ list（図形）, center（図面の点）, px, py（その点の用紙の位置 mm）,
+ *   mmU（図面の1単位の mm）, rot, clip（切り抜く形。用紙の mm の点の並び）, box（描く範囲 { x, y, w, h }）, hide（描かない画層の番号の Set） }] }。
+ *   用紙いっぱいに、passes の順に描く（図枠・表題欄・方位記号・縮尺バーは足さない）
  */
-function printCompose(o, center, rot, meta) {
-    const P = printPaperMm(o), mmU = printMmPerUnit(o.scale), k = PT_PER_MM;
-    const cxP = P.inner.x + P.inner.w / 2, cyP = P.inner.y + P.inner.h / 2;
-    const cs = Math.cos(rot), sn = Math.sin(rot);
+function printCompose(o, center, rot, meta, lay) {
+    const P = lay ? { W: lay.W, H: lay.H, inner: { x: 0, y: 0, w: lay.W, h: lay.H } } : printPaperMm(o), k = PT_PER_MM;
+    let mmU = lay ? 1 : printMmPerUnit(o.scale);
+    let cxP = P.inner.x + P.inner.w / 2, cyP = P.inner.y + P.inner.h / 2;
+    let cs = Math.cos(rot), sn = Math.sin(rot);
     // 図面の座標 → 用紙の pt（y 上向き。画面と同じ向きに回す）
     const T = (x, y) => { const dx = (x - center.x) * mmU, dy = (y - center.y) * mmU; return [(cxP + dx * cs - dy * sn) * k, (cyP + dx * sn + dy * cs) * k]; };
     const out = [];
@@ -198,17 +202,21 @@ function printCompose(o, center, rot, meta) {
     };
     // 印刷する範囲（図面の座標の外接矩形）: 範囲の外の図形は描かない
     const inv = (px, py) => { const dx = (px - cxP) / mmU, dy = (py - cyP) / mmU; return { x: center.x + dx * cs + dy * sn, y: center.y - dx * sn + dy * cs }; };
-    const corners = [inv(P.inner.x, P.inner.y), inv(P.inner.x + P.inner.w, P.inner.y), inv(P.inner.x, P.inner.y + P.inner.h), inv(P.inner.x + P.inner.w, P.inner.y + P.inner.h)];
-    const win = { minX: Math.min(...corners.map((c) => c.x)), maxX: Math.max(...corners.map((c) => c.x)), minY: Math.min(...corners.map((c) => c.y)), maxY: Math.max(...corners.map((c) => c.y)) };
+    let win = null;
+    const setWin = (b) => {
+        const corners = [inv(b.x, b.y), inv(b.x + b.w, b.y), inv(b.x, b.y + b.h), inv(b.x + b.w, b.y + b.h)];
+        win = { minX: Math.min(...corners.map((c) => c.x)), maxX: Math.max(...corners.map((c) => c.x)), minY: Math.min(...corners.map((c) => c.y)), maxY: Math.max(...corners.map((c) => c.y)) };
+    };
+    setWin(P.inner);
     const outside = (e) => {
         const b = (e.type === 'DIMENSION' || e.type === 'HATCH') ? null : (e.bbox || calcBBox(e));
         return b && isFinite(b.minX) && (b.maxX < win.minX || b.minX > win.maxX || b.maxY < win.minY || b.minY > win.maxY);
     };
 
     // 図を描く範囲で切り抜く
-    out.push('q', `${pdfNum(P.inner.x * k)} ${pdfNum(P.inner.y * k)} ${pdfNum(P.inner.w * k)} ${pdfNum(P.inner.h * k)} re W n`, '1 J 1 j');
+    if(!lay) out.push('q', `${pdfNum(P.inner.x * k)} ${pdfNum(P.inner.y * k)} ${pdfNum(P.inner.w * k)} ${pdfNum(P.inner.h * k)} re W n`, '1 J 1 j');
     let count = 0;
-    const dimK = 2.5 / mmU / dimSizePx(DIM_TEXT_SIZE); // 寸法の文字を用紙で 2.5mm にする
+    let dimK = 2.5 / mmU / dimSizePx(DIM_TEXT_SIZE); // 寸法の文字を用紙で 2.5mm にする
     const drawShape = (e, c) => {
         const t = e.type;
         if(t === 'LINE') { out.push(M(T(e.x1, e.y1)) + ' m ' + M(T(e.x2, e.y2)) + ' l S'); return; }
@@ -291,10 +299,12 @@ function printCompose(o, center, rot, meta) {
             return cur;
         }, [1, 0]);
     };
+    const drawList = (list, hide) => {
     setW(0.2);
-    entities.forEach((e) => {
+    list.forEach((e) => {
         if(!e || e.hidden) return;
         if(e.layer !== undefined && layers[e.layer] && layers[e.layer].visible === false) return;
+        if(hide && hide.has(e.layer)) return; // ビューポートで凍結した画層
         if(outside(e)) return;
         const c = printColor(getEntityColor(e), o.color);
         setStroke(c);
@@ -304,6 +314,23 @@ function printCompose(o, center, rot, meta) {
         if(e.type === 'PIN') drawPin(e); else drawShape(e, c);
         count++;
     });
+    };
+    if(lay) { // レイアウト: ビューポート（モデルを縮尺・回転のとおりに写して、枠で切り抜く）→ 用紙の図形
+        lay.passes.forEach((ps) => {
+            center = ps.center; rot = ps.rot || 0; cs = Math.cos(rot); sn = Math.sin(rot); mmU = ps.mmU; cxP = ps.px; cyP = ps.py;
+            dimK = 2.5 / mmU / dimSizePx(DIM_TEXT_SIZE);
+            setWin(ps.box || P.inner);
+            out.push('q');
+            if(ps.clip && ps.clip.length >= 3) out.push(ps.clip.map((p, i) => `${pdfNum(p.x * k)} ${pdfNum(p.y * k)} ${i ? 'l' : 'm'}`).join(' ') + ' h W n');
+            out.push('1 J 1 j');
+            stroke = ''; fill = ''; lw = ''; dashS = '[] 0 d'; // q の中は、色・太さの指定をやり直す
+            drawList(ps.list, ps.hide || null);
+            out.push('Q');
+            stroke = ''; fill = ''; lw = ''; dashS = '[] 0 d';
+        });
+        return { W: P.W * k, H: P.H * k, content: out.join('\n') + '\n', count };
+    }
+    drawList(entities, null);
     out.push('Q'); dashS = '[] 0 d'; // 切り抜きを戻すと、点線の指定も戻る
     // 方位記号（右上）: 北は図面の +y を画面と同じだけ回した向き
     {
@@ -359,7 +386,11 @@ function printCompose(o, center, rot, meta) {
 }
 
 // ===== パネル =====
-window.showPrintPanel = function() { _printRender(); render(); };
+window.showPrintPanel = function() {
+    // レイアウトを見ているときは、そのレイアウト（図枠・表題欄・ビューポート）を PDF にするパネル（cad-layout-print.js）
+    if(typeof layoutActive === 'function' && layoutActive() && typeof showLayoutPrintPanel === 'function') { showLayoutPrintPanel(); return; }
+    _printRender(); render();
+};
 function _printRender() {
     const o = printOpts();
     const seg = (cur, list, fn) => `<div class="cogo-seg">${list.map(([v, t]) => `<button class="prop-btn opt-bg-btn ${String(cur) === String(v) ? 'active' : ''}" onclick="${fn}('${v}')">${t}</button>`).join('')}</div>`;
@@ -374,6 +405,7 @@ function _printRender() {
         row('図面名', `<input id="print-title" class="prop-val" type="text" autocomplete="off" value="${escapeHtml(_printTitle())}" style="min-width:0;">`) +
         row('作成者', `<input id="print-author" class="prop-val" type="text" autocomplete="off" value="${escapeHtml(o.author || '')}" oninput="printSet('author', this.value, true)" style="min-width:0;">`) +
         '<div class="cogo-btns"><button class="prop-btn" onclick="printMakePdf(false)">📄 PDF を保存</button><button class="prop-btn btn-sub" onclick="printMakePdf(true)">🖨 開いて印刷</button></div>' +
+        ((typeof layoutPrintLinksHtml === 'function') ? layoutPrintLinksHtml() : '') +
         _cogoNote('図面に重ねた枠（点線）の中が印刷されます。画面を動かす・拡大して位置を合わせます（画面の中央が用紙の中央）。右下の四角は表題欄、右上は方位記号です。<br>印刷するときは「実際のサイズ（100%）」を選びます（用紙に合わせると縮尺が変わります）。');
     showPropertyPanel(PRINT_TITLE, h);
 }

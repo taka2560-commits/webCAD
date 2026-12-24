@@ -106,6 +106,29 @@ function cogoLandArea(area, mode) {
     if(mode === 'm' && parseFloat(s) > 10) return ip;
     return ip + '.' + fp.slice(0, 2);
 }
+// 面積の単位の換算（v5.64）。どちらも「地積（㎡。端数を切り捨てた文字）」から求める（端数の扱いが二重にならないように、整数で計算する）
+//   坪 = 地積 × 0.3025（1坪 = 400/121 ㎡）。小数第3位より下は切り捨て（地積と同じ扱い）
+function cogoTsubo(landText) {
+    const n = Math.round(parseFloat(landText) * 100); // 地積を 0.01㎡ の数に
+    if(!isFinite(n) || n < 0) return '';
+    const m = n * 3025, q = (m - (m % 10000)) / 10000; // m は 0.000001坪 の数 → 0.01坪 の数に（切り捨て）
+    return (q / 100).toFixed(2);
+}
+//   ha = 地積 ÷ 10000（小数点を4つ左へずらすだけ。丸めない。小数は4桁から6桁）
+function cogoHectare(landText) {
+    const n = Math.round(parseFloat(landText) * 100);
+    if(!isFinite(n) || n < 0) return '';
+    const s = String(n).padStart(7, '0'), ip = s.slice(0, -6), fp = s.slice(-6).replace(/0{1,2}$/, '');
+    return ip + '.' + fp;
+}
+// 図面に記入する面積の文字。unit: 'm2'（㎡）・'tsubo'（坪）・'ha'・'both'（㎡と坪）
+function cogoAreaUnitText(area, landMode, unit) {
+    const land = cogoLandArea(area, landMode);
+    if(unit === 'tsubo') return cogoTsubo(land) + '坪';
+    if(unit === 'ha') return cogoHectare(land) + 'ha';
+    if(unit === 'both') return `${land}㎡（${cogoTsubo(land)}坪）`;
+    return land + '㎡';
+}
 // 辺が交わっている（ねじれた）多角形か。面積が正しく出ないので知らせる
 function cogoSelfIntersects(pts) {
     const n = pts.length;
@@ -145,6 +168,9 @@ function cogoAreaCsv(title, t, landMode) {
     t.rows.forEach((r) => L.push(COGO_AREA_COLS.map((c) => q(c.v(r))).join(',')));
     cogoAreaFooter(t, landMode).forEach(([k, v]) => L.push(',,,,' + q(k) + ',' + q(v)));
     L.push(',,,,' + q('周長（m）') + ',' + q(cogoFix(t.perimeter, 3)));
+    const land = cogoLandArea(t.area, landMode); // 坪・ha は表の下に足す（v5.64）
+    L.push(',,,,' + q('坪（地積×0.3025）') + ',' + q(cogoTsubo(land)));
+    L.push(',,,,' + q('ha（地積÷10000）') + ',' + q(cogoHectare(land)));
     return L.join('\r\n') + '\r\n';
 }
 

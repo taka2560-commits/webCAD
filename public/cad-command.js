@@ -12,7 +12,7 @@ function applyOrtho(wcs) {
     if(m==='WAITING_LINE_P2' || m==='WAITING_CIRCLE_RADIUS' || m==='WAITING_RECT_P2') base = cmdState.startWcs;
     else if(m==='WAITING_PLINE_NEXT' && cmdState.points.length>0) base = cmdState.points[cmdState.points.length-1];
     else if(m==='WAITING_MOVE_DEST' || m==='WAITING_COPY_DEST') base = cmdState.moveBase;
-    else if(typeof editBaseWcs === 'function') base = editBaseWcs(m); // 鏡の線の2点目・点を動かす（cad-edit.js）
+    else if(typeof editBaseWcs === 'function') base = editBaseWcs(m) || cmdExtFirst('base', m); // 鏡の線の2点目・点を動かす（cad-edit.js）・あとから足した機能
     
     if(!base) return wcs;
     
@@ -43,6 +43,7 @@ function handlePointInput(wcs, fromMouse = false) {
 }
 function _handlePointInputCore(wcs, fromMouse) {
     const m = cmdState.mode;
+    if(cmdExtCall('point', m, wcs, fromMouse)) return; // あとから足した機能（測点と離れ・引出線・ストレッチなど。cad-core.js の受け口）
     if(m === 'WAITING_POINT_PLACE') { pointInput(wcs); return; } // 点（cad-point.js）
     if(m==='WAITING_LAYOFF_TOUCH') {
         // タップした図形の画層を「消す候補」にする（もう一度で外す）。消すのは ☑確定 のとき（cad-panels.js）
@@ -672,6 +673,7 @@ function processCommand(cmdText) {
     // 全角の数字・記号（日本語入力のまま打った「１２．５，３０」など）は半角にする（かな・漢字を含む入力はそのまま）
     if(typeof cogoHalfWidth === 'function' && !/[぀-ヿ一-鿿]/.test(cmdText)) cmdText = cogoHalfWidth(cmdText);
     const cmd = cmdText.toUpperCase().trim();
+    cmdExtEach('seen', cmd); // 右クリックメニューの「繰り返し」（cad-ctxmenu.js）
     if(typeof layoutBeforeCommand === 'function') layoutBeforeCommand(cmd); // レイアウトを見ていたら、モデルに戻ってから始める（cad-layout.js）
     const coordMatch = cmd.match(/^(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)$/);
     // 「X,Y」の順（画面の座標表示と同じ。X＝北、Y＝東）。以前は「東,北」の順で、表示と逆になっていた
@@ -702,6 +704,7 @@ function processCommand(cmdText) {
     // WAITING_TEXT_STR was removed
     if(cmdState.mode === 'WAITING_PLINE_NEXT' || cmdState.mode === 'WAITING_DIMCOGO_AREA' || (typeof _alignPicking === 'function' && _alignPicking())) Promise.resolve().then(_plineBarCleanup); // 別のコマンドに移ったら、ポリラインのボタンを片付ける（v5.58.4）
     if(cmd !== 'U' && cmd !== 'UNDO' && typeof lineBeforeOtherCommand === 'function') lineBeforeOtherCommand(); // 線分の下のバーを片付ける（cad-line.js）
+    if(cmdExtCall('command', cmd)) return; // あとから足した機能のコマンド（cad-core.js の受け口）
     // 作図・編集のコマンド（鏡像・尺度変更・配列・分割・結合・角の処理）と、その途中で入れる数（倍率・半径など）（cad-edit.js）
     if(typeof processEditCommand === 'function' && processEditCommand(cmd)) return;
     // 閉じるには3点以上（下のバーの「⭘閉じる」と同じ。v5.58.3: 以前は2点でも閉じて、行って戻るだけの「閉じた」ポリラインができていた）
@@ -886,8 +889,10 @@ function processCommand(cmdText) {
         const wasCogo = typeof cogoIsPicking === 'function' && cogoIsPicking(); // 測量計算の点の指定中なら、やめたあとパネルに戻る
         const grip = cmdState.mode === 'WAITING_GRIP_DEST' ? cmdState.grip : null; // 点を動かすのをやめても、図形は選んだまま
         // ポリラインは描いた部分を残して終わる（2点以上あるとき）
+        const extPrev = cmdState.mode;
         if(cmdState.mode === 'WAITING_PLINE_NEXT' && cmdState.points.length >= 2) finishPline(false); else resetCommand();
         if(wasCogo) cogoPickCancelled();
+        cmdExtEach('cancelled', extPrev); // やめたあと、もとのパネルに戻る（測点と離れ など）
         if(grip && typeof gripReselect === 'function') gripReselect(grip.id);
     }
     else if(cmd==='ERRORS'||cmd==='ERRLOG') { if(window.cadErrors) window.cadErrors.show(); }
@@ -909,6 +914,7 @@ function processCommand(cmdText) {
     else if(typeof processStorageCommand === 'function' && processStorageCommand(cmd)) { /* ストレージコマンド処理済み */ }
     else {
         // 作図の途中の打ち間違いでは、コマンドを取り消さない（以前は取り消して、打った字も消えた）
+        cmdExtEach('unknown', cmd);
         _cmdInputError(cmdState.mode === 'IDLE' ? `不明なコマンドです "${cmdText}"` : `読めない入力です "${cmdText}"（コマンドはそのまま続きます）`);
         return false;
     }
@@ -935,6 +941,7 @@ window.dimConfirmPoint = function() {
     if(lineConfirmCandidate()) return; // 線分: 仮の点で決める（cad-line.js）
     if(circleConfirm()) return; // 円の 3点・2点・接線・接線・半径: 仮の円を描く（cad-circle.js）
     if(typeof editConfirm === 'function' && editConfirm()) return; // 結合・配列の確定（cad-edit.js）
+    if(cmdExtCall('confirm')) return; // あとから足した機能の ☑確定
     if(cmdState.mode === 'WAITING_PLINE_NEXT') { finishPline(false); return; } // ポリラインの完了
     if(cmdState.mode.startsWith('WAITING_DIM')) {
         const pt = getInputPoint(); // スナップがあればスナップ座標、なければWCS座標

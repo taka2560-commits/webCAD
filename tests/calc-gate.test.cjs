@@ -1099,6 +1099,217 @@ describe('計算ゲート（独立した答えとの照合）', () => {
     // 小数3桁の文字（-0.000 にしない）。答えの道具の microOf を使って正確に丸める（ちょうど半分は上へ）
     function fmt3(v) { const u = O.microOf(v), k = (u + 500n) / 1000n; return (v < 0 && k > 0n ? '-' : '') + String(k / 1000n) + '.' + String(k % 1000n).padStart(3, '0'); }
 
+    // ===================== 測点と離れ・設計と実測・面積の単位（v5.64） =====================
+    // 折れ線（曲がりは ±maxTurn 度まで・辺は 5〜120m）。公共座標のあたりにも置く
+    function randPath(g, maxTurn, big) {
+        const n = g.int(2, 6), P = [{ x: big ? g.u(-80000, 80000) : g.u(-50, 50), y: big ? g.u(-150000, 150000) : g.u(-50, 50) }];
+        let th = g.u(0, 360);
+        for(let i = 1; i < n; i++) {
+            const L = g.u(5, 120), cs = O.cosSinDeg(th), q = P[P.length - 1];
+            P.push({ x: q.x + L * cs.c, y: q.y + L * cs.s });
+            th += g.u(-maxTurn, maxTurn);
+        }
+        return P;
+    }
+    it('stationPath・stationLength: 線分・ポリライン・閉じたポリライン・逆向き・同じ点の続き', () => {
+        const j = (v) => JSON.parse(JSON.stringify(v));
+        assert.deepEqual(j(W.stationPath({ type: 'LINE', x1: 1, y1: 2, x2: 4, y2: 6 })), [{ x: 1, y: 2 }, { x: 4, y: 6 }]);
+        assert.deepEqual(j(W.stationPath({ type: 'LINE', x1: 1, y1: 2, x2: 4, y2: 6 }, true)), [{ x: 4, y: 6 }, { x: 1, y: 2 }]);
+        assert.deepEqual(j(W.stationPath({ type: 'PLINE', points: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 3, y: 0 }, { x: 3, y: 4 }], closed: true })), [{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 3, y: 4 }, { x: 0, y: 0 }]);
+        assert.equal(W.stationPath({ type: 'CIRCLE', cx: 0, cy: 0, radius: 1 }), null);
+        assert.equal(W.stationPath({ type: 'LINE', x1: 1, y1: 1, x2: 1, y2: 1 }), null);
+        closeTo('stationLength（3-4-5）', W.stationLength([{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 3, y: 4 }, { x: 0, y: 0 }]), 12, 0);
+        const g = O.rng(6401);
+        for(let i = 0; i < N_RANDOM; i++) {
+            const P = randPath(g, 170, i % 2 === 0);
+            let want = 0;
+            for(let k = 1; k < P.length; k++) want += O.inverse({ X: P[k - 1].y, Y: P[k - 1].x }, { X: P[k].y, Y: P[k].x }).dist;
+            closeTo('stationLength', W.stationLength(P), want, TOL.len, i);
+        }
+    });
+    it('stationProject: 点 → 測点（始点からの長さ）と離れ（右が＋）。端の場合と乱数', () => {
+        const P = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 50 }];
+        const fixed = [
+            [{ x: 30, y: -4 }, 30, 4, 0], [{ x: 30, y: 4 }, 30, -4, 0], [{ x: 30, y: 0 }, 30, 0, 0],
+            [{ x: -10, y: 3 }, -10, -3, -1], [{ x: 100 - 4, y: 20 }, 120, -4, 0], [{ x: 104, y: 20 }, 120, 4, 0],
+            [{ x: 103, y: -4 }, 100, 5, 0], [{ x: 97, y: 60 }, 160, -3, 1], [{ x: 0, y: 0 }, 0, 0, 0], [{ x: 100, y: 50 }, 150, 0, 0],
+        ];
+        fixed.forEach(([p, s, off, ext]) => {
+            const r = W.stationProject(P, p), o = O.stationProjectO(P, p);
+            closeTo('答えの道具 s', o.s, s, 1e-12, p); closeTo('答えの道具 off', o.off, off, 1e-12, p);
+            closeTo('stationProject.s（決めた場合）', r.s, s, 1e-12, p); closeTo('stationProject.off（決めた場合）', r.off, off, 1e-12, p);
+            assert.equal(r.ext, ext, JSON.stringify(p));
+        });
+        // 90°より鋭く曲がる角の外側: 手前の辺の線の向こう側でも、角の外側（左に曲がる角なら右）
+        const Z = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 20, y: 30 }]; // 左に、約 159° 曲がる
+        [[{ x: 105, y: 1 }, 1], [{ x: 105, y: -1 }, 1], [{ x: 103, y: 4 }, 1]].forEach(([p, sign]) => {
+            const r = W.stationProject(Z, p), o = O.stationProjectO(Z, p);
+            closeTo('stationProject.s（鋭い角）', r.s, 100, 1e-12, p);
+            assert.equal(Math.sign(o.off), sign, '答えの道具 ' + JSON.stringify(p));
+            assert.equal(Math.sign(r.off), sign, JSON.stringify(p));
+        });
+        const g = O.rng(6402);
+        let n = 0, wedge = 0;
+        for(let i = 0; n < N_RANDOM * 4 && i < 20000; i++) {
+            const big = i % 3 === 0, P2 = randPath(g, g.pick([45, 120, 175]), big);
+            const k = g.int(0, P2.length - 1), base = P2[k];
+            const p = { x: base.x + g.u(-60, 60), y: base.y + g.u(-60, 60) };
+            const o = O.stationProjectO(P2, p);
+            if(o.tie || o.edge) continue; // どちらの辺とも言えない・左右が決めにくい点は除く
+            const r = W.stationProject(P2, p);
+            closeTo('stationProject.s', r.s, o.s, 1e-8, { i });
+            closeTo('stationProject.d', r.d, o.d, 1e-8, { i });
+            closeTo('stationProject.off', r.off, o.off, 1e-8, { i, P2, p });
+            closeTo('stationProject.total', r.total, o.total, 1e-8, { i });
+            if(Math.abs(Math.abs(o.off) - o.d) < 1e-12 && r.foot) closeTo('stationProject.foot', Math.hypot(p.x - r.foot.x, p.y - r.foot.y), o.d, 1e-8, { i });
+            if(o.s > 1e-6 && o.s < o.total - 1e-6 && Math.abs(Math.abs(o.off) - Math.abs(-o.off)) === 0 && W.stationProject(P2, p).ext !== 0) assert.fail('線の上なのに範囲の外 ' + i);
+            n++;
+            if(r.seg !== undefined && (r.s === 0 || true)) { /* 数えるだけ */ }
+            const segLens = P2.slice(1).map((q, m) => Math.hypot(q.x - P2[m].x, q.y - P2[m].y));
+            let acc = 0;
+            if(segLens.slice(0, -1).some((L) => { acc += L; return Math.abs(o.s - acc) < 1e-9; })) wedge++;
+        }
+        assert.ok(n >= N_RANDOM * 4, `照合できた数 ${n}`);
+        assert.ok(wedge >= 100, `角の外側の場合 ${wedge}`);
+    });
+    it('stationPoint: 測点と離れ → 点。往復（点 → 測点 → 点）も', () => {
+        const P = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 50 }];
+        [[30, 4, 30, -4], [30, -4, 30, 4], [120, 3, 103, 20], [100, 2, 102, 0], [-10, 0, -10, 0], [160, -1, 99, 60], [150, 5, 105, 50], [0, 0, 0, 0]].forEach(([s, off, x, y]) => {
+            const r = W.stationPoint(P, s, off);
+            closeTo('stationPoint.x（決めた場合）', r.x, x, 1e-12, [s, off]); closeTo('stationPoint.y（決めた場合）', r.y, y, 1e-12, [s, off]);
+        });
+        assert.equal(W.stationPoint(P, NaN, 0), null);
+        const g = O.rng(6403);
+        for(let i = 0; i < N_RANDOM * 2; i++) {
+            const P2 = randPath(g, 60, i % 2 === 0), total = W.stationLength(P2);
+            const s = g.u(-20, total + 20), off = g.u(-3, 3);
+            const r = W.stationPoint(P2, s, off), o = O.stationPointO(P2, s, off);
+            closeTo('stationPoint.x', r.x, o.x, 1e-8, { i }); closeTo('stationPoint.y', r.y, o.y, 1e-8, { i });
+            assert.equal(r.ext, s < 0 ? -1 : (s > total ? 1 : 0));
+            // 往復: 求めた点を測点に戻す（角の近くは、隣の辺のほうが近くなることがあるので除く）
+            const back = O.stationProjectO(P2, { x: r.x, y: r.y });
+            if(!back.tie && !back.edge && Math.abs(back.s - s) < 1e-6) {
+                const b = W.stationProject(P2, { x: r.x, y: r.y });
+                closeTo('往復 s', b.s, s, 1e-7, { i }); closeTo('往復 off', b.off, off, 1e-7, { i });
+            }
+        }
+    });
+    it('stationFormat・stationParse: 「No.3+12.345」の文字（整数だけで組み立てた答えと一致）', () => {
+        [[72.345, 20, 'No.3+12.345'], [60, 20, 'No.3'], [0, 20, 'No.0'], [19.9996, 20, 'No.1'], [-5, 20, 'No.0-5.000'], [100, 100, 'No.1'], [12.5, 12.5, 'No.1'], [7.25, 0.5, 'No.14+0.250'], [59.9994, 20, 'No.2+19.999']]
+            .forEach(([d, p, want]) => assert.equal(W.stationFormat(d, p), want, `${d} / ${p}`));
+        assert.equal(W.stationFormat(NaN, 20), ''); assert.equal(W.stationFormat(10, 0), ''); assert.equal(W.stationFormat('10', 20), '');
+        [['No.3+12.345', 20, 72.345], ['3+12.345', 20, 72.345], ['No.3', 20, 60], ['№2', 10, 20], ['no5-2.5', 20, 97.5], ['72.345', 20, 72.345], ['-5', 20, -5], ['Ｎｏ．３＋１２．５', 20, 72.5], [' No. 4 + 0.5 ', 20, 80.5]]
+            .forEach(([t, p, want]) => closeTo(`stationParse（${t}）`, W.stationParse(t, p), want, 1e-9));
+        ['abc', '', 'No.', '3+', 'No.3+x', '1,2'].forEach((t) => assert.ok(Number.isNaN(W.stationParse(t, 20)), t));
+        assert.ok(Number.isNaN(W.stationParse('No.3', 0)));
+        const g = O.rng(6404);
+        for(let i = 0; i < 2000; i++) {
+            const pitchMm = g.pick([20000, 10000, 5000, 100000, 12500, 500, 25000]), mm = g.int(i % 5 === 0 ? -50000 : 0, 5000000);
+            const dist = mm / 1000 + g.pick([0, 1e-7, -1e-7, 3e-5, -3e-5]);
+            const name = W.stationFormat(dist, pitchMm / 1000);
+            assert.equal(name, O.stationNameO(mm, pitchMm), `${dist} / ${pitchMm}`);
+            if(mm >= 0) closeTo('stationParse(stationFormat)', W.stationParse(name, pitchMm / 1000), mm / 1000, 1e-9, name);
+        }
+    });
+    it('stationPegList: 間隔ごとの杭（中心・左右の幅杭・始点と終点）。数・名前・座標', () => {
+        const P = [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 25 }]; // 延長 75
+        const r = W.stationPegList(P, { f: 1, pitch: 20, sta0: 0, offL: 2, offR: 3, ends: true, max: 2000 });
+        assert.deepEqual(Array.from(r.list, (q) => q.name), ['No.0', 'No.0L', 'No.0R', 'No.1', 'No.1L', 'No.1R', 'No.2', 'No.2L', 'No.2R', 'No.3', 'No.3L', 'No.3R', 'No.3+15.000', 'No.3+15.000L', 'No.3+15.000R']);
+        const at = (name) => r.list.find((q) => q.name === name);
+        closeTo('杭 No.1L', at('No.1L').y, 2, 1e-12); closeTo('杭 No.1R', at('No.1R').y, -3, 1e-12); closeTo('杭 No.3', at('No.3').y, 10, 1e-12); closeTo('杭 No.3R', at('No.3R').x, 53, 1e-12);
+        assert.equal(W.stationPegList(P, { f: 1, pitch: 0.01, max: 2000 }).over, true);
+        assert.equal(W.stationPegList(P, { f: 1, pitch: 0 }).count, 0);
+        const g = O.rng(6405);
+        for(let i = 0; i < N_RANDOM; i++) {
+            const f = g.pick([1, 1000]), P2 = randPath(g, 60, false).map((q) => ({ x: q.x * f, y: q.y * f }));
+            const pitchMm = g.pick([20000, 10000, 5000, 12500]), sta0Mm = g.pick([0, 0, 100000, 7500, 123456]), ends = g.r() < 0.5;
+            const offL = g.pick([0, 1.5, 4]), offR = g.pick([0, 2, 0.75]);
+            const got = W.stationPegList(P2, { f, pitch: pitchMm / 1000, sta0: sta0Mm / 1000, offL, offR, ends, max: 5000 });
+            let totalW = 0;
+            for(let k = 1; k < P2.length; k++) totalW += Math.hypot(P2[k].x - P2[k - 1].x, P2[k].y - P2[k - 1].y);
+            const endMm = sta0Mm + totalW / f * 1000;
+            if(Math.abs((endMm % pitchMm) - 0) < 1e-2 || Math.abs((endMm % pitchMm) - pitchMm) < 1e-2) continue; // 終点が間隔ぴったりの境目は除く
+            const want = [];
+            const push = (mm, exactM) => {
+                const s = Math.min(Math.max(((exactM === undefined ? mm / 1000 : exactM) - sta0Mm / 1000) * f, 0), totalW);
+                [[0, ''], ...(offL > 0 ? [[-offL, 'L']] : []), ...(offR > 0 ? [[offR, 'R']] : [])].forEach(([off, tag]) => {
+                    const q = O.stationPointO(P2, s, off * f);
+                    want.push({ name: (exactM === undefined ? O.stationNameO(mm, pitchMm) : null), tag, x: q.x, y: q.y });
+                });
+            };
+            if(ends && sta0Mm % pitchMm !== 0) push(sta0Mm);
+            for(let mm = Math.ceil(sta0Mm / pitchMm) * pitchMm; mm <= endMm; mm += pitchMm) push(mm);
+            if(ends) push(0, endMm / 1000);
+            assert.equal(got.list.length, want.length, `杭の数（${i}）`);
+            got.list.forEach((q, k) => {
+                if(want[k].name !== null) assert.equal(q.name, want[k].name + want[k].tag, `杭の名前（${i}・${k}）`);
+                else assert.ok(q.name.endsWith(want[k].tag), `終点の杭の名前（${i}）`);
+                closeTo('stationPegList.x', q.x, want[k].x, 1e-6 * f, { i, k }); closeTo('stationPegList.y', q.y, want[k].y, 1e-6 * f, { i, k });
+            });
+        }
+    });
+    it('compareMatch・compareMm: 設計と実測の差（実測 − 設計）・ずれ・判定・まとめ', () => {
+        [[0.0205, 20.5], [0.02004, 20], [0.02006, 20.1], [-0.0123449, -12.3], [0, 0], [1.23456, 1234.6]].forEach(([v, want]) => assert.equal(W.compareMm(v), want, String(v)));
+        const g = O.rng(6406);
+        for(let i = 0; i < N_RANDOM; i++) {
+            const n = g.int(1, 12), big = i % 2 === 0, tol = g.pick([0, 5, 20, 50]);
+            const design = [], meas = [];
+            for(let k = 0; k < n; k++) {
+                const X = big ? g.u(-150000, 150000) : g.u(-100, 100), Y = big ? g.u(-80000, 80000) : g.u(-100, 100), hasZ = g.r() < 0.6;
+                const dX = Number(g.u(-0.06, 0.06).toFixed(4)), dY = Number(g.u(-0.06, 0.06).toFixed(4)), dZ = Number(g.u(-0.05, 0.05).toFixed(3));
+                design.push({ name: 'P' + k, X, Y, z: hasZ ? 10 + k : null });
+                meas.push({ name: g.r() < 0.2 ? 'ｐ' + k : 'P' + k, X: X + dX, Y: Y + dY, z: hasZ && g.r() < 0.8 ? 10 + k + dZ : null });
+            }
+            meas.reverse(); // 並びが違っても、点名で対応する
+            const res = W.compareMatch(design, meas, tol);
+            assert.equal(res.rows.length, n, `対応した数（${i}）`);
+            let sum = 0, sq = 0, max = -1, over = 0, maxH = null;
+            res.rows.forEach((r, k) => {
+                const d = design[k], m = meas.find((q) => q.name === 'P' + k || q.name === 'ｐ' + k);
+                const inv = O.inverse({ X: d.X, Y: d.Y }, { X: m.X, Y: m.Y }); // 独立の逆計算（距離）
+                closeTo('compareMatch.dX', r.dX, m.X - d.X, 0, { i, k }); closeTo('compareMatch.dY', r.dY, m.Y - d.Y, 0, { i, k });
+                closeTo('compareMatch.dS', r.dS, inv.dist, 1e-9, { i, k });
+                const wantH = (d.z !== null && m.z !== null) ? m.z - d.z : null;
+                assert.equal(r.dH, wantH, `高さの差（${i}・${k}）`);
+                // 判定: 0.1mm に丸めたずれが許容差を超えたら NG（丸めの境目すれすれは除く）
+                const tenth = inv.dist * 1e4, safe = Math.abs((tenth % 1) - 0.5) > 1e-3;
+                if(tol > 0 && safe) assert.equal(r.over, Math.round(tenth) > tol * 10, `判定（${i}・${k}） ${inv.dist}`);
+                if(tol === 0) assert.equal(r.over, false);
+                sum += inv.dist; sq += inv.dist * inv.dist; if(inv.dist > max) max = inv.dist; if(r.over) over++;
+                if(wantH !== null && (maxH === null || Math.abs(wantH) > Math.abs(maxH))) maxH = wantH;
+            });
+            closeTo('compareMatch.mean', res.stats.mean, sum / n, 1e-9, i); closeTo('compareMatch.rms', res.stats.rms, Math.sqrt(sq / n), 1e-9, i);
+            closeTo('compareMatch.max', res.stats.max, max, 1e-9, i);
+            assert.equal(res.stats.n, n); assert.equal(res.stats.over, over); assert.equal(res.stats.maxH, maxH);
+        }
+        // 片方にしか無い点・同じ名前の重なり
+        const r2 = W.compareMatch([{ name: 'A', X: 0, Y: 0 }, { name: 'B', X: 1, Y: 1 }, { name: 'A', X: 9, Y: 9 }], [{ name: 'A', X: 0.003, Y: -0.004 }, { name: 'C', X: 5, Y: 5 }, { name: 'C', X: 6, Y: 6 }], 4.9);
+        assert.deepEqual([r2.rows.length, JSON.parse(JSON.stringify(r2.onlyDesign)), JSON.parse(JSON.stringify(r2.onlyMeas)), r2.dupDesign, r2.dupMeas], [1, ['B'], ['C'], 1, 1]);
+        closeTo('3-4-5 のずれ', r2.rows[0].dS, 0.005, 1e-15); assert.equal(r2.rows[0].over, true); // 5.0mm > 4.9mm
+        assert.equal(W.compareMatch([{ name: 'A', X: 0, Y: 0 }], [{ name: 'A', X: 0.003, Y: -0.004 }], 5).rows[0].over, false); // ちょうど 5.0mm は超えていない
+    });
+    it('cogoTsubo・cogoHectare・cogoAreaUnitText: 坪（地積 × 0.3025・0.01坪未満は切り捨て）と ha（地積 ÷ 10000）', () => {
+        [['100.00', '30.25', '0.0100'], ['330.57', '99.99', '0.033057'], ['3.30', '0.99', '0.00033'], ['3.31', '1.00', '0.000331'], ['0.00', '0.00', '0.0000'], ['1234', '373.28', '0.1234'],
+            ['12345.67', '3734.56', '1.234567'], ['10000', '3025.00', '1.0000'], ['0.05', '0.01', '0.000005'], ['991.73', '299.99', '0.099173'], ['991.74', '300.00', '0.099174']]
+            .forEach(([land, tsubo, ha]) => {
+                assert.equal(O.tsuboO(land), tsubo, '答えの道具 坪 ' + land); assert.equal(O.hectareO(land), ha, '答えの道具 ha ' + land);
+                assert.equal(W.cogoTsubo(land), tsubo, '坪 ' + land); assert.equal(W.cogoHectare(land), ha, 'ha ' + land);
+            });
+        assert.equal(W.cogoAreaUnitText(330.578, 'cm', 'm2'), '330.57㎡'); assert.equal(W.cogoAreaUnitText(330.578, 'cm', 'tsubo'), '99.99坪');
+        assert.equal(W.cogoAreaUnitText(330.578, 'm', 'tsubo'), '99.82坪'); assert.equal(W.cogoAreaUnitText(330.578, 'cm', 'both'), '330.57㎡（99.99坪）');
+        assert.equal(W.cogoAreaUnitText(25000, 'cm', 'ha'), '2.5000ha'); assert.equal(W.cogoAreaUnitText(-330.578, 'cm', 'xx'), '330.57㎡');
+        const g = O.rng(6407);
+        for(let i = 0; i < 3000; i++) {
+            const area = i % 3 === 0 ? g.u(0, 50) : (i % 3 === 1 ? g.u(0, 5000) : g.u(0, 5e7));
+            ['cm', 'm'].forEach((m) => {
+                const land = O.landArea(area, m);
+                assert.equal(W.cogoTsubo(W.cogoLandArea(area, m)), O.tsuboO(land), `坪 ${area}（${m}）`);
+                assert.equal(W.cogoHectare(W.cogoLandArea(area, m)), O.hectareO(land), `ha ${area}（${m}）`);
+                assert.equal(W.cogoAreaUnitText(area, m, 'both'), `${land}㎡（${O.tsuboO(land)}坪）`);
+            });
+        }
+    });
+
     // ===================== 登録の点検 =====================
     const CALC_FUNCS = [
         'cogoInverse', 'cogoPolar', 'cogoAzFromBacksight', 'cogoIntersectLines', 'cogoIntersectAzimuths', 'cogoIntersectDistances',
@@ -1109,14 +1320,19 @@ describe('計算ゲート（独立した答えとの照合）', () => {
         'latLonToJprcs', 'jprcsToLatLon', 'surveyToWcs', 'wcsToSurvey', 'ucsToWcs', 'wcsToUcs',
         'editXform', 'editXformPoint', 'editXformAngle', 'editRotateXform', 'editScaleXform', 'editMirrorXform', 'editMoveXform',
         'parseSdr', 'stakeFromStation', '_stakeTsData', '_stakeTsHtml',
+        'stationPath', 'stationLength', 'stationProject', 'stationPoint', 'stationFormat', 'stationParse', 'stationPegList',
+        'compareMatch', 'compareMm', 'cogoTsubo', 'cogoHectare', 'cogoAreaUnitText',
     ];
     const EXEMPT = {
         cogoAreaCsv: '求積表の CSV の文字（値は cogoAreaTable・cogoAreaFooter で照合済み。cogo.test.cjs で書式を確認）',
         cogoAreaTableEntities: '求積表を図面の文字・線にする（値は cogoAreaTable で照合済み。cogo.test.cjs で確認）',
         cogoAreaLabelEntity: '辺長・面積の文字を図面に置く（値は cogoAreaTable で照合済み）',
+        compareParsePoints: 'ファイルの文字 → 点（計算はしない。compare.test.cjs で読み方を確認）',
+        compareCsv: '比べた表の CSV の文字（値は compareMatch で照合済み。compare.test.cjs で書式を確認）',
+        comparePdfDoc: '比べた表の PDF（値は compareMatch で照合済み。compare.test.cjs で確認）',
     };
-    const FILES = ['cad-cogo.js', 'cad-helmert.js', 'cad-helmert-rev.js', 'cad-circle.js', 'cad-geom.js', 'cad-survey.js', 'cad-editgeom.js', 'cad-sdr.js', 'cad-stake.js', 'cad-view.js'];
-    const NAME_RE = /^(cogo(Inverse|Polar|Az|Intersect|Area|LandArea|SelfIntersects)|helm(Solve|Apply|PointSigma|LeaveOneOut|IsExtrapolated|Reverse)|circle(From|TanTan)|circumcenter|intersect|distPointToSeg|polygonArea|latLonTo|jprcsTo|surveyToWcs|wcsToSurvey|ucsToWcs|wcsToUcs|edit(Xform|Rotate|Scale|Mirror|Move)|sdr.*(Coord|Calc|Compute|Reduce)|_?stake.*(Ts|Station|Calc))/;
+    const FILES = ['cad-cogo.js', 'cad-helmert.js', 'cad-helmert-rev.js', 'cad-circle.js', 'cad-geom.js', 'cad-survey.js', 'cad-editgeom.js', 'cad-sdr.js', 'cad-stake.js', 'cad-view.js', 'cad-station.js', 'cad-compare.js'];
+    const NAME_RE = /^(cogo(Inverse|Polar|Az|Intersect|Area|LandArea|SelfIntersects|Tsubo|Hectare)|station(Path|Length|Project|Point|Format|Parse|Peg)|compare(Match|Mm|Parse|Csv|Pdf)|helm(Solve|Apply|PointSigma|LeaveOneOut|IsExtrapolated|Reverse)|circle(From|TanTan)|circumcenter|intersect|distPointToSeg|polygonArea|latLonTo|jprcsTo|surveyToWcs|wcsToSurvey|ucsToWcs|wcsToUcs|edit(Xform|Rotate|Scale|Mirror|Move)|sdr.*(Coord|Calc|Compute|Reduce)|_?stake.*(Ts|Station|Calc))/;
     it('登録の点検: 計算の関数はすべて照合しているか（照合しないものは理由つきで EXEMPT）', () => {
         const found = [];
         FILES.forEach((f) => {

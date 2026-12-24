@@ -140,6 +140,7 @@ function _drawFrame(overlayOnly) {
         if(typeof drawPhotoPins === 'function') drawPhotoPins(); // 現場写真・メモのピン
         if(typeof drawPingOverlay === 'function') drawPingOverlay(); // ピンを立てた・開いた場所の円の波（cad-ping.js）
         if(typeof drawEditOverlay === 'function') drawEditOverlay(); // 鏡像・尺度変更・配列などの途中の形
+        cmdExtEach('overlay'); // あとから足した機能の途中の形（測点と離れ・引出線・ストレッチなど）
         if(typeof drawGripOverlay === 'function') drawGripOverlay(); // 選んだ図形のグリップ（点を動かす）
         
         // 範囲選択矩形描画

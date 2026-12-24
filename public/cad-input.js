@@ -7,7 +7,7 @@
 let lastTouchTime = 0;
 // 編集コマンド（cad-edit.js）の、図形をタップで選ぶ段階・範囲選択で選べる段階
 function _isEditPick(m) { return typeof editIsPickMode === 'function' && editIsPickMode(m); }
-function _isEditArea(m) { return typeof editIsAreaSelectMode === 'function' && editIsAreaSelectMode(m); }
+function _isEditArea(m) { return (typeof editIsAreaSelectMode === 'function' && editIsAreaSelectMode(m)) || cmdExtCall('areaMode', m); } // あとから足した機能（プロパティコピーのコピー先）も
 function updateMousePos(e) {
     const rect=canvas.getBoundingClientRect(); mouse.screenX=e.clientX-rect.left; mouse.screenY=e.clientY-rect.top;
     const wcs=screenToWcs(mouse.screenX,mouse.screenY); mouse.wcsX=wcs.x; mouse.wcsY=wcs.y;
@@ -97,6 +97,7 @@ function setupEventListeners() {
         }
         if(e.button===2) { // Right click
             e.preventDefault();
+            if(typeof ctxMenuDown === 'function' && ctxMenuDown(e)) return; // PC の右クリックメニューを出す（このあとの contextmenu で。cad-ctxmenu.js）
             if(cmdState.mode==='IDLE') {
                 cmdState.highlightIdx = -1; updatePropertiesPanel(); render();
             }
@@ -134,6 +135,7 @@ function setupEventListeners() {
     });
     canvas.addEventListener('contextmenu',(e)=>{
         e.preventDefault();
+        if(typeof ctxMenuOpenFromEvent === 'function' && ctxMenuOpenFromEvent(e)) return; // PC の右クリックメニュー（cad-ctxmenu.js）
         if(cmdState.mode==='WAITING_LINE_P2'){resetCommand();addCommandLog('-> LINE終了');}
         else if(cmdState.mode==='WAITING_PLINE_NEXT'){finishPline(false);}
         else if(cmdState.mode==='WAITING_DIMCOGO_AREA'){processCommand('CANCEL');}
@@ -183,6 +185,8 @@ function setupEventListeners() {
             // 編集コマンド中の範囲選択処理
             if(typeof editAreaSelect === 'function' && editAreaSelect(selected)) {
                 // 鏡像・尺度変更・配列・結合の対象（cad-edit.js）
+            } else if(cmdExtCall('areaSelect', selected)) {
+                // あとから足した機能（プロパティコピーのコピー先。cad-modify.js）
             } else if(cmdState.mode === 'WAITING_ERASE_SELECT') {
                 // 一括削除
                 saveUndo();

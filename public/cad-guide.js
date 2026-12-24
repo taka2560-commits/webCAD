@@ -540,6 +540,17 @@ const GUIDE_HINTS = [
     { key: 'DIMORD', title: '📍 座標寸法', prefix: 'WAITING_DIMORD_', steps: [
         { modes: ['P1'], text: '座標を書き込む点までなぞって ☑確定' },
         { modes: ['LEADER'], text: '文字を置く位置までなぞって ☑確定' }] },
+    { key: 'LEADER', title: '↙ 引出線', prefix: 'WAITING_DIMLEADER_', steps: [
+        { modes: ['TIP'], text: { touch: '矢印の先までなぞって ☑確定', pc: '矢印の先をクリック' } },
+        { modes: ['TEXT'], text: { touch: '文字を置く位置までなぞって ☑確定（続けて次の引出線。❌終了 でおわり）', pc: '文字を置く位置をクリック（続けて次の引出線。Esc でおわり）' } }] },
+    { key: 'STRETCH', title: '⇹ ストレッチ', prefix: 'WAITING_STRETCH_', steps: [
+        { modes: ['C1'], text: { touch: '動かす点を囲む範囲の、1つ目の角をタップ', pc: '動かす点を囲む範囲の、1つ目の角をクリック' } },
+        { modes: ['C2'], text: { touch: '範囲のもう1つの角をタップ（中に入った点だけが動きます）', pc: '範囲のもう1つの角をクリック（中に入った点だけが動きます）' } },
+        { modes: ['BASE'], text: { touch: 'つかむ点（基点）をタップ', pc: 'つかむ点（基点）をクリック' } },
+        { modes: ['DEST'], text: { touch: '動かす先をタップ（@X,Y と打っても）', pc: '動かす先をクリック（@X,Y と打っても）' } }] },
+    { key: 'MATCH', title: '🖌 プロパティコピー', prefix: 'WAITING_MATCH_', steps: [
+        { modes: ['SRC'], text: { touch: 'コピー元の図形をタップ', pc: 'コピー元の図形をクリック' } },
+        { modes: ['DST'], text: { touch: 'コピー先の図形を次々にタップ（範囲選択でも）。❌終了 でおわり', pc: 'コピー先の図形を次々にクリック（範囲選択でも）。Enter・Esc でおわり' } }] },
     { key: 'DIMANG', title: '∠ 角度寸法', prefix: 'WAITING_DIMANG_', steps: [
         { modes: ['P1'], text: '角の頂点までなぞって ☑確定' }, { modes: ['P2'], text: '1本目の辺の上の点を ☑確定' }, { modes: ['P3'], text: '2本目の辺の上の点を ☑確定' }] },
     { key: 'DIMRAD', title: 'R 半径寸法', prefix: 'WAITING_DIMRAD_', steps: [{ modes: ['SELECT'], text: '円・円弧をタップ' }, { modes: ['POS'], text: '寸法の位置までなぞって ☑確定' }] },

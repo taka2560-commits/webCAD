@@ -11,16 +11,17 @@
 // ・画面の位置・大きさは、モデルとレイアウトごとに覚える。⛶ 全体表示は、レイアウトでは用紙全体
 // ・座標の表示は、ビューポートの中ならモデルの座標、外なら —
 // ・保存・図面一式（.webcad）・↩ の履歴に入る。レイアウトは取り込みのたびに作り直し、中を書き換えないので、履歴は同じ配列を指すだけ
-// ・DXF の書き出し・印刷（PDF）には入れない（モデルだけ）。🖼 画面の画像は、見ているレイアウトをそのまま画像にする
+// ・DXF の書き出し・モデルの縮尺印刷には入れない（モデルだけ）。🖼 画面の画像は、見ているレイアウトをそのまま画像にする。
+//   レイアウトを見ているときの 🖨 印刷・PDF は、そのレイアウトを用紙の大きさのまま PDF にする（v5.64。cad-layout-print.js）
 
 let cadLayouts = [];          // [{ name, order, sheet: { x0, y0, x1, y1 }, ents: [図形], vps: [ビューポート] }]
 let _layoutIdx = -1;          // 見ているレイアウト（-1 はモデル）
 let _layoutModelView = null;  // レイアウトを見ている間の、モデルの表示位置
 const _layoutViews = new WeakMap(); // レイアウト → 表示位置
 // レイアウトを見たままでよいコマンド（ほかはモデルに戻ってから始める）
-const LAYOUT_STAY_COMMANDS = new Set(['CANCEL', 'ZE', 'ZOOM', 'PNGOUT', 'PNG', 'LAYOUT', 'MODEL', 'HELP']);
+const LAYOUT_STAY_COMMANDS = new Set(['CANCEL', 'ZE', 'ZOOM', 'PNGOUT', 'PNG', 'LAYOUT', 'MODEL', 'HELP', 'PRINT', 'PLOT', 'PDF']);
 // レイアウトを見たまま開いてよいパネル（ほかはモデルの画面に戻ってから開く）
-const LAYOUT_STAY_PANELS = new Set(['オプション', '❓ ヘルプ・操作ガイド', '画層一括管理']);
+const LAYOUT_STAY_PANELS = new Set(['オプション', '❓ ヘルプ・操作ガイド', '画層一括管理', '🖨 レイアウトの PDF']);
 
 function layoutActive() { return _layoutIdx >= 0 && !!cadLayouts[_layoutIdx]; }
 // 保存する表示の位置: レイアウトを見ている間は、モデルの表示の位置（以前は用紙の位置を保存し、開き直すとモデルが画面の外だった）

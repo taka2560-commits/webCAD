@@ -27,6 +27,7 @@ const DISPLAY_PREF_DEFS = {
     lineTouch:     { label: '線分のタッチ',   def: 'confirm', options: [['confirm', '☑確定で引く', 'confirm'], ['now', '離したらすぐ', 'now']] }, // cad-line.js
     confirmPos:    { label: '確定ボタンの位置', def: 'both', options: [['both', '下＋点の横', 'both'], ['bar', '下のバーだけ', 'bar']] }, // cad-line.js（線分の仮の点）
     outName:       { label: '書き出すときの名前', def: 'ask', options: [['ask', '聞く', 'ask'], ['no', '聞かない', 'no']] }, // cad-outname.js
+    rclick:        { label: '右クリック（PC）', def: 'menu', options: [['menu', 'メニュー', 'menu'], ['quick', '作図中は終了', 'quick'], ['off', 'メニューなし', 'off']] }, // cad-ctxmenu.js（v5.64）
     btnSize:       { label: 'ボタンの大きさ', def: 'm',   options: [['s', '小', 0.85], ['m', '中', 1], ['l', '大', 1.25], ['xl', '特大', 1.5]] },
     outdoor:       { label: '屋外モード',     def: 'off', options: [['off', '切', false], ['on', '入', true]] },
     motion:        { label: 'UIの動き（試用）', def: 'off', options: [['off', '切', false], ['on', '入', true]] }, // cad-motion.js
