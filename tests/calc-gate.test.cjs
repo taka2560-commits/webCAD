@@ -1399,6 +1399,17 @@ describe('計算ゲート（独立した答えとの照合）', () => {
         });
     });
 
+    it('円弧の外枠: 円弧を細かく刻んだ点の最小・最大と合う（向き・何周もした角度・公共座標）', () => {
+        const g = O.rng(570).u;
+        for(let k = 0; k < 400; k++) {
+            const r = 10 ** g(-1, 4), ccw = g(0, 1) < 0.5, a0 = g(-9, 9), sw = g(0.001, 6.28), e = { type: 'ARC', cx: g(-5e4, 5e4), cy: g(-2e5, 2e5), radius: r, startAngle: a0, endAngle: a0 + (ccw ? sw : -sw) + (g(0, 1) < 0.3 ? 2 * Math.PI * (ccw ? -1 : 1) : 0), counterclockwise: ccw };
+            const b = JSON.parse(app.eval(`JSON.stringify(calcBBox(${JSON.stringify(e)}))`)), N = 4000, w = [Infinity, Infinity, -Infinity, -Infinity];
+            for(let i = 0; i <= N; i++) { const a = a0 + (ccw ? 1 : -1) * sw * i / N, x = e.cx + r * Math.cos(a), y = e.cy + r * Math.sin(a); w[0] = Math.min(w[0], x); w[1] = Math.min(w[1], y); w[2] = Math.max(w[2], x); w[3] = Math.max(w[3], y); }
+            const tol = r * (sw / N) ** 2 + 1e-9; // 刻みの間のふくらみ
+            [b.minX, b.minY, b.maxX, b.maxY].forEach((v, i) => assert.ok(Math.abs(v - w[i]) <= tol, `${JSON.stringify(e)} ${i}: ${v} / ${w[i]}`));
+        }
+    });
+
     // ===================== 登録の点検 =====================
     const CALC_FUNCS = [
         'cogoInverse', 'cogoPolar', 'cogoAzFromBacksight', 'cogoIntersectLines', 'cogoIntersectAzimuths', 'cogoIntersectDistances',
@@ -1412,7 +1423,7 @@ describe('計算ゲート（独立した答えとの照合）', () => {
         'stationPath', 'stationLength', 'stationProject', 'stationPoint', 'stationFormat', 'stationParse', 'stationPegList',
         'compareMatch', 'compareMm', 'cogoTsubo', 'cogoHectare', 'cogoAreaUnitText',
         'entityLength', 'entityAreaRaw', 'arcSpan', 'lineAzimuth',
-        'arcSegCount', 'expandBulgeVertices',
+        'arcSegCount', 'expandBulgeVertices', 'arcExtremePoints', 'calcBBox',
     ];
     const EXEMPT = {
         cogoAreaCsv: '求積表の CSV の文字（値は cogoAreaTable・cogoAreaFooter で照合済み。cogo.test.cjs で書式を確認）',

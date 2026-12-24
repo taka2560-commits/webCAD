@@ -224,7 +224,7 @@ function setupEventListeners() {
         let pts = [];
         if(e.type === 'LINE') { pts = [wcsToScreen(e.x1, e.y1), wcsToScreen(e.x2, e.y2)]; }
         else if(e.type === 'CIRCLE') { const c = wcsToScreen(e.cx, e.cy); const r = e.radius * view.scale; return {minX:c.x-r, minY:c.y-r, maxX:c.x+r, maxY:c.y+r}; }
-        else if(e.type === 'ARC') { const c = wcsToScreen(e.cx, e.cy); const r = e.radius * view.scale; return {minX:c.x-r, minY:c.y-r, maxX:c.x+r, maxY:c.y+r}; }
+        else if(e.type === 'ARC') { pts = arcExtremePoints(e, view.rotation).map(p => wcsToScreen(p.x, p.y)); } // 描かれている範囲だけ（v5.70。以前は円まるごとで、囲んでも選べず、離れた所でも選ばれた）
         else if(e.type === 'RECTANG') { pts = [wcsToScreen(e.x1, e.y1), wcsToScreen(e.x2, e.y1), wcsToScreen(e.x2, e.y2), wcsToScreen(e.x1, e.y2)]; }
         else if(e.type === 'PLINE' && e.points.length > 0) { pts = e.points.map(p => wcsToScreen(p.x, p.y)); }
         else if(e.type === 'ELLIPSE') { for(let i = 0; i < 36; i++) { const p = _ellPt(e, i * Math.PI / 18); pts.push(wcsToScreen(p.x, p.y)); } }

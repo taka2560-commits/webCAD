@@ -189,7 +189,10 @@ function hitTestCircleArc(sx,sy) {
         }
         let d = Infinity;
         if(e.type==='CIRCLE') { const c=wcsToScreen(e.cx,e.cy); d=Math.abs(dist(sx,sy,c.x,c.y)-e.radius*view.scale); }
-        else if(e.type==='ARC') { const c=wcsToScreen(e.cx,e.cy); d=Math.abs(dist(sx,sy,c.x,c.y)-e.radius*view.scale); }
+        else if(e.type==='ARC') {
+            const c=wcsToScreen(e.cx,e.cy); d=Math.abs(dist(sx,sy,c.x,c.y)-e.radius*view.scale);
+            if(!isPointOnArc(e, wcs.x, wcs.y)) d = Math.min(...[e.startAngle, e.endAngle].map(a => { const p = wcsToScreen(e.cx + e.radius * Math.cos(a), e.cy + e.radius * Math.sin(a)); return dist(sx, sy, p.x, p.y); })); // 描かれていない所は端までの距離
+        }
         if(d<bestD){bestD=d;bestIdx=i;}
     });
     return bestIdx;
@@ -217,7 +220,7 @@ function _buildSpatialIndex() {
     for(let i = 0; i < n; i++) {
         const e = entities[i];
         if(!e || e.type === 'DIMENSION' || e.type === 'HATCH') continue; // 画面上の当たり判定・塗りの対象図形で判定するもの
-        const b = e.bbox || (e.bbox = calcBBox(e));
+        const b = _pickBBox(e, e.bbox || (e.bbox = calcBBox(e)));
         if(!b || !isFinite(b.minX) || !isFinite(b.maxX) || !isFinite(b.minY) || !isFinite(b.maxY)) continue;
         boxes[i] = b;
         if(b.minX < minX) minX = b.minX; if(b.minY < minY) minY = b.minY;
@@ -286,6 +289,23 @@ function _forEachCandidate(qMinX, qMinY, qMaxX, qMaxY, fn) {
     for(let k = 0; k < cand.length; k++) { const i = cand[k]; const e = entities[i]; if(e) fn(e, i); }
 }
 
+// 円弧の外枠を決める点（図面の座標）: 両端と、描かれている範囲にある上下左右のてっぺん。rot: 見る向き（画面の回転。ラジアン）。
+// 円1周・壊れた角度なら、円の上下左右の4点。以前は円弧も円まるごとの大きさで測り、半径の大きい円弧があると「全体」が引きすぎた（v5.70）
+function arcExtremePoints(e, rot) {
+    const T = Math.PI * 2, sweep = arcSpan(e), full = !(sweep > 1e-9 && sweep < T - 1e-9);
+    const at = (a) => ({ x: e.cx + e.radius * Math.cos(a), y: e.cy + e.radius * Math.sin(a) });
+    const s = e.counterclockwise !== false ? e.startAngle : e.endAngle, out = full ? [] : [at(e.startAngle), at(e.endAngle)]; // s から左回りに sweep
+    for(let k = 0; k < 4; k++) {
+        const a = k * Math.PI / 2 - (rot || 0), d = (((a - s) % T) + T) % T;
+        if(full || d <= sweep) out.push(at(a));
+    }
+    return out;
+}
+// 索引・スナップで調べる範囲: 円弧は、描かれている範囲に中心も入れる（円弧から離れた中心にもスナップできるように）
+function _pickBBox(e, b) {
+    if(!b || e.type !== 'ARC') return b;
+    return { minX: Math.min(b.minX, e.cx), minY: Math.min(b.minY, e.cy), maxX: Math.max(b.maxX, e.cx), maxY: Math.max(b.maxY, e.cy) };
+}
 // 図形の外形（バウンディングボックス）を計算する（初回のみ実行され、e.bbox に覚えさせる）
 function calcBBox(e) {
     _bboxGen++;
@@ -293,7 +313,11 @@ function calcBBox(e) {
     if(e.type==='LINE') {
         minX = Math.min(e.x1, e.x2); maxX = Math.max(e.x1, e.x2);
         minY = Math.min(e.y1, e.y2); maxY = Math.max(e.y1, e.y2);
-    } else if(e.type==='CIRCLE' || e.type==='ARC') {
+    } else if(e.type==='ARC') {
+        const P = arcExtremePoints(e, 0);
+        minX = Math.min(...P.map(p => p.x)); maxX = Math.max(...P.map(p => p.x));
+        minY = Math.min(...P.map(p => p.y)); maxY = Math.max(...P.map(p => p.y));
+    } else if(e.type==='CIRCLE') {
         minX = e.cx - e.radius; maxX = e.cx + e.radius;
         minY = e.cy - e.radius; maxY = e.cy + e.radius;
     } else if(e.type==='RECTANG') {

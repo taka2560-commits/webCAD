@@ -163,7 +163,11 @@ function _extentsItems() {
         const growBox = (bb) => { if(bb) { grow(bb.minX, bb.minY); grow(bb.maxX, bb.maxY); } };
         if(e.type === 'DIMENSION') {
             if(e.p1) { grow(e.p1.x, e.p1.y); grow(e.p2.x, e.p2.y); }
-            if(e.center) { grow(e.center.x - (e.radius || 0), e.center.y - (e.radius || 0)); grow(e.center.x + (e.radius || 0), e.center.y + (e.radius || 0)); }
+            if(e.center) { // 半径・直径: 描かれる線の両端（中心→円の上、直径は向かい側まで）
+                const c = (e.radius || 0) * Math.cos(e.angle || 0), s = (e.radius || 0) * Math.sin(e.angle || 0);
+                grow(e.center.x + c, e.center.y + s);
+                if(e.subType === 'DIAMETER') grow(e.center.x - c, e.center.y - s); else grow(e.center.x, e.center.y);
+            }
             if(e.vertex) { grow(e.vertex.x, e.vertex.y); grow(e.arm1.x, e.arm1.y); grow(e.arm2.x, e.arm2.y); }
             if(e.point) grow(e.point.x, e.point.y);
             if(e.leaderCoord) grow(e.leaderCoord.x, e.leaderCoord.y);

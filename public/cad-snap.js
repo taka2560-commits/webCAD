@@ -234,8 +234,9 @@ function collectSnapPoints(wx, wy, baseWcs, F, radiusPx, opt) {
 
     _forEachCandidate(wxMin, wyMin, wxMax, wyMax, e => {
         if(!isVisible(e)) return;
-        if(e.bbox && wxMin !== undefined) {
-            if(e.bbox.maxX < wxMin || e.bbox.minX > wxMax || e.bbox.maxY < wyMin || e.bbox.minY > wyMax) return;
+        const bb = _pickBBox(e, e.bbox);
+        if(bb && wxMin !== undefined) {
+            if(bb.maxX < wxMin || bb.minX > wxMax || bb.maxY < wyMin || bb.minY > wyMax) return;
         }
         // 挿入点: 取り込んだブロック（測点記号など）の挿入点
         if(has('ins') && e.ins && isFinite(e.ins.x) && isFinite(e.ins.y)) {
