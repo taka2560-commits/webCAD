@@ -732,6 +732,7 @@ window.togglePropertiesPanel = function() {
     // 畳んだパネルは画面の外へずらすだけなので inert にする（Tab・フォーカスで中に入ると、
     // ブラウザがそれを見せようと body を横にスクロールし、画面全体が左にずれる）
     if(p) p.toggleAttribute('inert', p.classList.toggle('collapsed'));
+    if(typeof quickPropsUpdate === 'function') quickPropsUpdate(true); // 選んだ図形のカードは、この欄を開いている間はしまう
 };
 
 // プロパティ欄の数（座標・長さ）。表示の単位（オプション。「図面どおり」なら図面の1単位）で、m は小数3桁（1mm まで）、mm は小数1桁。
@@ -746,6 +747,15 @@ const PROP_LENGTH_KEYS = ['radius', 'rx', 'ry', 'height'];
 // 数ではない欄（文字・色・名前・点番号・表示・標高（空欄＝なし））
 const PROP_TEXT_KEYS = ['color', 'text', 'name', 'num', 'z', 'textOverride', 'hidden', 'lt', 'lw'];
 
+function _propCalcHtml(e) {
+    return entityFacts(e).filter(f => f[0] !== '半径').map(([k, v, tip]) =>
+        `<div class="prop-row"><div class="prop-label">${escapeHtml(k)}</div><div title="${escapeHtml(tip || '')}" style="flex:1;min-width:0;overflow-wrap:anywhere;color:var(--green);">${escapeHtml(v)}</div></div>`).join('');
+}
+// 欄で数を直したあと: 計算して出す値だけ入れ直す（欄を丸ごと作り直すと、Tab で移った次の欄から外れるため）
+function _propCalcRefresh(e) {
+    const box = document.getElementById('prop-calc');
+    if(box && e && box.dataset.eid === String(_idOf(e))) box.innerHTML = _propCalcHtml(e);
+}
 function updatePropertiesPanel() {
     const p = document.getElementById('props-content');
     if(!p) return;
@@ -756,7 +766,7 @@ function updatePropertiesPanel() {
         // いくつも選んでいるとき、この欄が直すのは最初の1個だけ。まとめて変える窓へ（v5.65）
         const nSel = (cmdState.selectedIndices || []).length;
         let html = nSel > 1 ? `<div class="bulk-hint"><span>${nSel}個を選択中。下の欄は最初の1個だけを直します。</span><button class="prop-btn" onclick="showBulkPanel()">🎛 まとめて変える</button></div>` : '';
-        html += `<div style="font-weight:bold;margin-bottom:10px;color:var(--highlight-color);">${e.type}</div>`;
+        html += `<div style="font-weight:bold;margin-bottom:10px;color:var(--highlight-color);">${escapeHtml(entityTypeLabel(e))}</div>`;
         // 単位を選んでいるときは、欄の数の単位を示す（オプションの表示・操作）
         if(displayUnitChosen('coord') || displayUnitChosen('len')) {
             html += `<div class="prop-unit-note" style="font-size:10px;color:#888;margin:-6px 0 8px;">単位: 座標 ${displayUnit('coord')}・長さ ${displayUnit('len')}</div>`;
@@ -806,12 +816,9 @@ function updatePropertiesPanel() {
             html += `<div class="prop-row"><div class="prop-label">Y</div><input class="prop-val" type="number" step="any" value="${_propNum(pu.x, 'coord')}" onchange="changeEntityPropById(${eid}, 'x', this.value, this)"></div>`;
             html += `<div class="prop-row"><div class="prop-label">標高</div><input class="prop-val" type="number" step="0.001" value="${typeof e.z === 'number' ? e.z : ''}" placeholder="なし" onchange="changeEntityPropById(${eid}, 'z', this.value, this)"></div>`;
         }
-        if(e.type === 'PLINE' && e.closed && e.points && e.points.length >= 3 && typeof polygonArea === 'function') {
-            // 閉じたポリライン（区画など）の面積。図面の単位（オプションの測量座標の単位）を m に直して ㎡ で表示
-            const uf = (typeof surveyUnitFactor === 'function') ? surveyUnitFactor() : 1;
-            const area = polygonArea(e.points) / (uf * uf);
-            if(e.lotName) html += `<div class="prop-row"><div class="prop-label">区画名</div><div style="flex:1;color:#e0e0e0;">${escapeHtml(e.lotName)}</div></div>`;
-            html += `<div class="prop-row"><div class="prop-label">面積</div><div style="flex:1;color:var(--green);font-family:Consolas,monospace;">${area.toFixed(3)} ㎡</div></div>`;
+        if(!['TEXT', 'POINT', 'HATCH', 'PIN'].includes(e.type)) {
+            // 長さ・方向角・面積など、計算して出す値（直せない欄。選んだときのカードと同じ。cad-quickprops.js）。半径は下に入力欄がある
+            html += `<div id="prop-calc" data-eid="${eid}">${_propCalcHtml(e)}</div>`;
         }
         
         // escapeHtml はグローバル版（cad-core.js 先頭付近で定義）を使う
@@ -857,6 +864,7 @@ function updatePropertiesPanel() {
         p.innerHTML = '<div style="color:#888; text-align:center; padding:20px 0;">図形が選択されていません</div>';
     }
     if(typeof updateSelectionBar === 'function') updateSelectionBar();
+    if(typeof quickPropsUpdate === 'function') quickPropsUpdate(true); // 選んだ図形の内容のカード（cad-quickprops.js）
 }
 
 window.changeEntityPropById = function(id, prop, val, el) {
@@ -928,6 +936,7 @@ window.changeEntityProp = function(idx, prop, val, el) {
     }
     delete entities[idx].bbox; // 座標・寸法が変わった可能性があるのでbboxを再計算させる
     _bumpGeomEpoch();
+    _propCalcRefresh(entities[idx]);
     render();
 };
 

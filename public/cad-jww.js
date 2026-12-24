@@ -327,7 +327,7 @@ function convertJwwToApp(j) {
                 } else {
                     // 楕円弧（と、伸び縮みするブロックの中の円）は折れ線
                     const pts = full ? ellipsePts(o, m, 0, Math.PI * 2) : ellipsePts(o, m, o.start, o.start + o.arc);
-                    push(Object.assign(b(), { type: 'PLINE', points: full ? pts.slice(0, -1) : pts, closed: full }), gid);
+                    push(Object.assign(b(), { type: 'PLINE', points: full ? pts.slice(0, -1) : pts, closed: full, apx: 1 }), gid);
                 }
                 break;
             }

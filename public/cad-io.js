@@ -423,6 +423,8 @@ function expandInsert(insertEnt, blocks, depth, gid, blockName, blkStyle) {
 }
 
 // ===== 幾何ヘルパー =====
+// 円弧の区間があるか（あれば、折れ線に直した長さ・面積は「約」。小さな角度の円弧は弦1本になり、点の数では分からない）
+function bulgeIsUsed(vertices, closed) { return vertices.some((v, i) => Math.abs(4 * Math.atan(v.bulge || 0)) >= 1e-9 && (closed || i < vertices.length - 1)); }
 // ポリラインの bulge（円弧セグメント）を折れ線で近似展開する。bulge = tan(挟角/4)、正=反時計回り
 function expandBulgeVertices(vertices, closed, segsPer90) {
     const out = [];
@@ -544,7 +546,7 @@ function convertDxfEntity(e, offX, offY, scaleX, scaleY, rotation, blk) {
         if(verts.length < 2) return null;
         const closed = !!e.shape;
         const pts = expandBulgeVertices(verts, closed).map(v => ({ x: tx(v.x, v.y), y: ty(v.x, v.y) }));
-        if(pts.length >= 2) return mk({ type: 'PLINE', points: pts, closed });
+        if(pts.length >= 2) return mk(Object.assign({ type: 'PLINE', points: pts, closed }, bulgeIsUsed(verts, closed) ? { apx: 1 } : {})); // apx: 円弧を折れ線に直した（長さ・面積は「約」）
         return null;
     }
     // POINT
@@ -607,7 +609,7 @@ function convertDxfEntity(e, offX, offY, scaleX, scaleY, rotation, blk) {
             pts = e.fitPoints;
         }
         pts = pts.map(v => ({ x: tx(v.x, v.y), y: ty(v.x, v.y) }));
-        if(pts.length >= 2) return mk({ type: 'PLINE', points: pts, closed: !!e.closed });
+        if(pts.length >= 2) return mk({ type: 'PLINE', points: pts, closed: !!e.closed, apx: 1 });
         return null;
     }
     // SOLID / 3DFACE（SOLIDの頂点順は 1-2-4-3 のため 3,4 を入れ替えて多角形化）

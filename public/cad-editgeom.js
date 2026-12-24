@@ -423,6 +423,7 @@ function editJoinPlan(idxs, tol) {
             delete entity.x1; delete entity.y1; delete entity.x2; delete entity.y2;
             if(firstPl.type !== 'PLINE') { entity.layer = first.layer; entity.color = first.color; }
         }
+        if(ch.items.some(i => entities[i].apx)) entity.apx = 1; // 曲線を折れ線に直した図形が入っていれば、つないだ長さも「約」
         made.push({ items: ch.items, entity });
     });
     editJoinArcs(idxs, tol).forEach(m => made.push(m));

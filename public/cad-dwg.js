@@ -328,7 +328,7 @@ function convertDwgDatabaseToApp(db) {
                     const closed = !!ent.closed || !!ent.isClosed || (ent.type === 'LWPOLYLINE' ? !!(ent.flag & 512) : !!(ent.flag & 1));
                     const pts = expandBulgeVertices(verts, closed).map(v => ({ x: tx(v.x, v.y), y: ty(v.x, v.y) }));
                     if (pts.length >= 2) {
-                        const pl = Object.assign({ type: 'PLINE', points: pts, closed }, base);
+                        const pl = Object.assign({ type: 'PLINE', points: pts, closed }, bulgeIsUsed(verts, closed) ? { apx: 1 } : {}, base); // apx: 円弧を折れ線に直した（長さ・面積は「約」）
                         // アプリが書き出した区画（拡張データ WEBCAD に区画名・区画番号）は、区画に戻す（v5.58.3）
                         if (closed && !gid && typeof webcadLotFromXdata === 'function') {
                             const lot = webcadLotFromXdata(webcadXdataStringsDwg(ent));
@@ -358,7 +358,7 @@ function convertDwgDatabaseToApp(db) {
                 if (ctrl && ctrl.length >= 2) pts = evalBSplinePoints(ctrl, ent.degree || 3, ent.knots, Math.min(400, Math.max(16, ctrl.length * 8)));
                 else if (ent.fitPoints && ent.fitPoints.length >= 2) pts = ent.fitPoints;
                 pts = pts.map(v => ({ x: tx(v.x, v.y), y: ty(v.x, v.y) }));
-                if (pts.length >= 2) push(Object.assign({ type: 'PLINE', points: pts, closed: !!ent.closed }, base), gid, blockName);
+                if (pts.length >= 2) push(Object.assign({ type: 'PLINE', points: pts, closed: !!ent.closed, apx: 1 }, base), gid, blockName);
                 else noteSkip('SPLINE');
             } else if (ent.type === 'SOLID' || ent.type === '3DFACE' || ent.type === 'TRACE') {
                 let src = Array.isArray(ent.points || ent.corners) ? (ent.points || ent.corners).filter(p => p) : ['corner1', 'corner2', 'corner3', 'corner4'].map(k => ent[k]).filter(Boolean);

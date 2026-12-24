@@ -206,6 +206,44 @@ describe('計算ゲート（独立した答えとの照合）', () => {
         }
     });
 
+    it('entityLength・entityAreaRaw・arcSpan・lineAzimuth: 選んだ図形のカードの長さ・面積・中心角・方向角', () => {
+        const g = O.rng(568), T = 2 * Math.PI;
+        for(let i = 0; i < N_RANDOM; i++) {
+            const pts = randPolygon(g, g.int(3, 20), randBase(g), Math.pow(10, g.u(0, 3))), P = pts.map((p) => ({ x: p.Y, y: p.X })), n = pts.length;
+            const size = Math.max(1, ...pts.map((p) => Math.hypot(p.X - pts[0].X, p.Y - pts[0].Y))), sides = pts.map((p, k) => O.inverse(p, pts[(k + 1) % n]).dist), all = sides.reduce((a, b) => a + b, 0);
+            const tol = TOL.len * n * Math.max(1, size / 1000);
+            closeTo('entityLength.closed', W.entityLength({ type: 'PLINE', closed: true, points: P }), all, tol, i);
+            closeTo('entityLength.open', W.entityLength({ type: 'PLINE', closed: false, points: P }), all - sides[n - 1], tol, i);
+            closeTo('entityAreaRaw.pline', W.entityAreaRaw({ type: 'PLINE', closed: true, points: P }), O.shoelace(pts).area, TOL.area, i);
+            assert.equal(W.entityAreaRaw({ type: 'PLINE', closed: false, points: P }), null);
+            // 線分・方向角
+            const a = pts[0], b = pts[1], L = { type: 'LINE', x1: a.Y, y1: a.X, x2: b.Y, y2: b.X }, inv = O.inverse(a, b);
+            closeTo('entityLength.line', W.entityLength(L), inv.dist, TOL.len, i);
+            closeDeg('lineAzimuth', W.lineAzimuth(L), inv.az, TOL.deg, i);
+            // 長方形（どの角から描いても正）
+            const w = g.u(0.01, 500), h = g.u(0.01, 500), sx = g.r() < 0.5 ? -1 : 1, sy = g.r() < 0.5 ? -1 : 1, R = { type: 'RECTANG', x1: 3, y1: -7, x2: 3 + sx * w, y2: -7 + sy * h };
+            closeTo('entityLength.rect', W.entityLength(R), 2 * w + 2 * h, TOL.len, i);
+            closeTo('entityAreaRaw.rect', W.entityAreaRaw(R), w * h, TOL.area, i);
+            // 円弧: 内接する折れ線の長さを、分け方を倍にした2つから外挿した値（公式を使わない）と比べる
+            const s = g.u(-10, 10), span = g.u(0.001, T - 0.001), r = Math.pow(10, g.u(-2, 3)), ccw = g.r() < 0.5;
+            const arc = { type: 'ARC', cx: 0, cy: 0, radius: r, startAngle: s, endAngle: ccw ? s + span : s - span, counterclockwise: ccw };
+            if(g.r() < 0.5) ['startAngle', 'endAngle'].forEach((k) => { arc[k] = Math.atan2(Math.sin(arc[k]), Math.cos(arc[k])); }); // 取り込みと同じ、-π〜π の角度
+            closeTo('arcSpan', W.arcSpan(arc), span, 1e-11, { i, s, span, ccw });
+            const chord = (m) => { let sum = 0; for(let k = 0; k < m; k++) sum += Math.hypot(r * Math.cos(s + span * (k + 1) / m) - r * Math.cos(s + span * k / m), r * Math.sin(s + span * (k + 1) / m) - r * Math.sin(s + span * k / m)); return sum; };
+            const c1 = chord(256), c2 = chord(512);
+            closeTo('entityLength.arc', W.entityLength(arc), c2 + (c2 - c1) / 3, r * 1e-8, i);
+            closeTo('entityLength.circle', W.entityLength({ type: 'CIRCLE', radius: r }), T * r, r * 1e-12, i);
+            closeTo('entityAreaRaw.circle', W.entityAreaRaw({ type: 'CIRCLE', radius: r }), T * r * r / 2, r * r * 1e-12, i);
+            closeTo('entityAreaRaw.ellipse', W.entityAreaRaw({ type: 'ELLIPSE', rx: r, ry: w }), T * r * w / 2, r * w * 1e-12, i);
+        }
+        // 1周の円弧・長さ 0 の線・長さのない図形
+        assert.equal(W.arcSpan({ startAngle: 0, endAngle: T }), T);
+        assert.equal(W.arcSpan({ startAngle: 1, endAngle: 1 - T, counterclockwise: false }), T);
+        assert.equal(W.lineAzimuth({ x1: 1, y1: 1, x2: 1, y2: 1 }), null);
+        assert.equal(W.entityLength({ type: 'TEXT' }), null);
+        assert.equal(W.entityLength({ type: 'PLINE', closed: true, points: [{ x: 0, y: 0 }, { x: 3, y: 4 }] }), 5, '2点だけの閉じた線は、往復で数えない');
+    });
+
     it('cogoAreaTable: 座標求積（面積・周長・行ごとの Yn+1−Yn−1・積・辺長）', () => {
         const cases = [
             [{ name: 'A', X: 0, Y: 0 }, { name: 'B', X: 10, Y: 0 }, { name: 'C', X: 10, Y: 10 }, { name: 'D', X: 0, Y: 10 }],
@@ -1322,6 +1360,7 @@ describe('計算ゲート（独立した答えとの照合）', () => {
         'parseSdr', 'stakeFromStation', '_stakeTsData', '_stakeTsHtml',
         'stationPath', 'stationLength', 'stationProject', 'stationPoint', 'stationFormat', 'stationParse', 'stationPegList',
         'compareMatch', 'compareMm', 'cogoTsubo', 'cogoHectare', 'cogoAreaUnitText',
+        'entityLength', 'entityAreaRaw', 'arcSpan', 'lineAzimuth',
     ];
     const EXEMPT = {
         cogoAreaCsv: '求積表の CSV の文字（値は cogoAreaTable・cogoAreaFooter で照合済み。cogo.test.cjs で書式を確認）',
@@ -1331,8 +1370,8 @@ describe('計算ゲート（独立した答えとの照合）', () => {
         compareCsv: '比べた表の CSV の文字（値は compareMatch で照合済み。compare.test.cjs で書式を確認）',
         comparePdfDoc: '比べた表の PDF（値は compareMatch で照合済み。compare.test.cjs で確認）',
     };
-    const FILES = ['cad-cogo.js', 'cad-helmert.js', 'cad-helmert-rev.js', 'cad-circle.js', 'cad-geom.js', 'cad-survey.js', 'cad-editgeom.js', 'cad-sdr.js', 'cad-stake.js', 'cad-view.js', 'cad-station.js', 'cad-compare.js'];
-    const NAME_RE = /^(cogo(Inverse|Polar|Az|Intersect|Area|LandArea|SelfIntersects|Tsubo|Hectare)|station(Path|Length|Project|Point|Format|Parse|Peg)|compare(Match|Mm|Parse|Csv|Pdf)|helm(Solve|Apply|PointSigma|LeaveOneOut|IsExtrapolated|Reverse)|circle(From|TanTan)|circumcenter|intersect|distPointToSeg|polygonArea|latLonTo|jprcsTo|surveyToWcs|wcsToSurvey|ucsToWcs|wcsToUcs|edit(Xform|Rotate|Scale|Mirror|Move)|sdr.*(Coord|Calc|Compute|Reduce)|_?stake.*(Ts|Station|Calc))/;
+    const FILES = ['cad-quickprops.js', 'cad-cogo.js', 'cad-helmert.js', 'cad-helmert-rev.js', 'cad-circle.js', 'cad-geom.js', 'cad-survey.js', 'cad-editgeom.js', 'cad-sdr.js', 'cad-stake.js', 'cad-view.js', 'cad-station.js', 'cad-compare.js'];
+    const NAME_RE = /^(entity(Length|Area)|arcSpan|lineAzimuth|cogo(Inverse|Polar|Az|Intersect|Area|LandArea|SelfIntersects|Tsubo|Hectare)|station(Path|Length|Project|Point|Format|Parse|Peg)|compare(Match|Mm|Parse|Csv|Pdf)|helm(Solve|Apply|PointSigma|LeaveOneOut|IsExtrapolated|Reverse)|circle(From|TanTan)|circumcenter|intersect|distPointToSeg|polygonArea|latLonTo|jprcsTo|surveyToWcs|wcsToSurvey|ucsToWcs|wcsToUcs|edit(Xform|Rotate|Scale|Mirror|Move)|sdr.*(Coord|Calc|Compute|Reduce)|_?stake.*(Ts|Station|Calc))/;
     it('登録の点検: 計算の関数はすべて照合しているか（照合しないものは理由つきで EXEMPT）', () => {
         const found = [];
         FILES.forEach((f) => {

@@ -353,6 +353,7 @@ function _defineEntityRef(obj, prop, emptyValue) {
     });
 }
 // 複数選択（配列番号の配列として読み書き。内部はIDの配列）
+let _selSerial = 0, _selTapSerial = -1; // 選択を入れ替えるたびに増える番号と、図形を1つ押して選んだときの番号（選んだ図形のカードが、変わったかを軽く知るため）
 function _defineEntityRefList(obj, prop) {
     let ids = [];
     Object.defineProperty(obj, prop, {
@@ -365,7 +366,7 @@ function _defineEntityRefList(obj, prop) {
             return out;
         },
         set(arr) {
-            ids = [];
+            ids = []; _selSerial++;
             if(!Array.isArray(arr)) return;
             const seen = new Set();
             for(const i of arr) {
@@ -465,6 +466,7 @@ function selectEntityAt(sx, sy) {
     if(sameSingle || sameGroup) { clearSelection(); return; }
     cmdState.highlightIdx = idx;
     cmdState.selectedIndices = members.length > 1 ? members : [];
+    _selTapSerial = _selSerial;
     updatePropertiesPanel();
 }
 // 回転の対象（複数選択があれば全部、無ければハイライト1つ）
