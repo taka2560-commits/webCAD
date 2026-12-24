@@ -767,6 +767,16 @@
         .ctx-head { padding:5px 10px 2px; font-size:11px; color:var(--dim); }
         .ctx-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:3px; padding:2px 4px 4px; }
         .ctx-chip { min-height:26px; padding:2px 6px; background:var(--btn-glass); border:1px solid var(--border-2); border-radius:5px; color:inherit; font:inherit; font-size:12px; white-space:nowrap; cursor:default; }
+        /* 一括変更（cad-bulk.js）: 色の見本のボタン・単位・左のプロパティ欄の案内 */
+        .bulk-colors { flex:1; min-width:0; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+        .bulk-colors .prop-btn { margin-top:0; min-height:30px; padding:2px 10px; font-size:11px; border-radius:15px; flex:0 0 auto; }
+        .bulk-sw { width:30px; height:30px; padding:0; border-radius:50%; border:1px solid rgba(128,128,128,0.7); cursor:pointer; flex:0 0 auto; }
+        .bulk-sw.on { outline:2px solid var(--brand); outline-offset:2px; }
+        .bulk-sw-any { width:38px; height:30px; padding:0; border:1px solid var(--border-3); border-radius:6px; background:none; cursor:pointer; flex:0 0 auto; }
+        .bulk-now { font-size:11px; color:#888; }
+        .bulk-unit { flex:0 0 auto; font-size:11px; color:#888; }
+        .bulk-hint { font-size:11px; color:#aaa; margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid var(--border-3); }
+        .bulk-hint .prop-btn { margin-top:6px; }
         /* 文字の検索・置換（cad-select.js）: 見つけた文字の一覧。長い文字は … で切る（title に全部） */
         .find-list { display:flex; flex-direction:column; max-height:min(40vh, 340px); overflow:auto; border:1px solid var(--border-2); border-radius:var(--r-sub); }
         .find-list:focus-visible { outline:2px solid var(--cyan); outline-offset:1px; }
@@ -1272,6 +1282,7 @@
                 <button class="menu-item-btn" data-fav="TEXTSIZE" onclick="showTextSizePanel(); toggleTopMenu();" title="文字の高さをまとめて変える（選んだ文字・画層・すべて。点名・寸法の値・今の高さで絞れる）">🔠 文字の大きさ</button>
                 <button class="menu-item-btn" data-fav="FIND" onclick="toggleTopMenu(); showFindPanel();" title="図面の文字・点名を探して、その場所へ。まとめて置き換えも">🔎 文字の検索・置換</button>
                 <button class="menu-item-btn" data-fav="QSELECT" onclick="toggleTopMenu(); showQuickSelectPanel();" title="種類・画層・色・文字で絞って、図形をまとめて選ぶ">⚡ クイック選択</button>
+                <button class="menu-item-btn" data-fav="CHPROP" onclick="toggleTopMenu(); showBulkPanel();" title="選んだ図形・似た図形の色・画層・線種・表示などをまとめて変える">🎛 一括変更</button>
                 <button class="menu-item-btn" data-fav="MAP" onclick="showUnderlayPanel(); toggleTopMenu();" title="国土地理院の地図・下絵の画像を図面の下に表示">🗺 地図・下絵</button>
                 <button class="menu-item-btn" onclick="showFavPanel(); toggleTopMenu();" title="よく使うコマンドを、画面に浮かぶボタンに登録（ボタンの長押しでも登録）">⭐ お気に入り</button>
                 <button class="menu-item-btn" data-fav="SHAREAPP" onclick="showShareAppPanel(); toggleTopMenu();" title="このアプリのリンクを QR コードで出す（相手がカメラで読み取ると開く）">📱 このアプリを渡す</button>
@@ -1529,6 +1540,7 @@
         <span id="sel-label">選択</span>
         <button class="sel-btn" onclick="issueCommand('MOVE')" title="選択図形を移動">✥ 移動</button>
         <button class="sel-btn" onclick="issueCommand('COPY')" title="選択図形を複写">⊞ 複写</button>
+        <button id="sel-bulk-btn" class="sel-btn" onclick="showBulkPanel()" title="選んだ図形・似た図形の色・画層・線種・表示などをまとめて変える">🎛 一括変更</button>
         <button class="sel-btn" onclick="issueCommand('ROTATE')" title="選択図形を回転">↻ 回転</button>
         <button class="sel-btn" onclick="issueCommand('MIRROR')" title="選択図形を鏡に映す">⇋ 鏡像</button>
         <button class="sel-btn" onclick="issueCommand('SCALE')" title="選択図形の大きさを変える">⤢ 尺度</button>
@@ -1611,6 +1623,7 @@
     <script src="cad-grip.js"></script>
     <script src="cad-modify.js"></script>
     <script src="cad-select.js"></script>
+    <script src="cad-bulk.js"></script>
     <script src="cad-ctxmenu.js"></script>
     <script src="cad-subview.js"></script>
     <script src="cad-helmert.js"></script>

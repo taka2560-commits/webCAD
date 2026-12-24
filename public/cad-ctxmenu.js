@@ -11,12 +11,12 @@ const CTX_CMD_LABELS = {
     T: '文字', TEXT: '文字', PO: '点', POINT: '点', H: 'ハッチング', HATCH: 'ハッチング', LE: '引出線', LEADER: '引出線',
     M: '移動', MOVE: '移動', CO: '複写', COPY: '複写', RO: '回転', ROTATE: '回転', MI: '鏡像', MIRROR: '鏡像', SC: '尺度変更', SCALE: '尺度変更', AR: '配列', ARRAY: '配列',
     J: '結合', JOIN: '結合', E: '削除', ERASE: '削除', O: 'オフセット', OFFSET: 'オフセット', TR: 'トリム', TRIM: 'トリム', EX: '延長', EXTEND: '延長', F: 'フィレット', FILLET: 'フィレット',
-    S: 'ストレッチ', STRETCH: 'ストレッチ', MA: 'プロパティコピー', MATCHPROP: 'プロパティコピー', QS: 'クイック選択', QSELECT: 'クイック選択', FIND: '文字の検索・置換',
+    S: 'ストレッチ', STRETCH: 'ストレッチ', MA: 'プロパティコピー', MATCHPROP: 'プロパティコピー', CH: '一括変更', PR: '一括変更', CHPROP: '一括変更', PROPERTIES: '一括変更', QS: 'クイック選択', QSELECT: 'クイック選択', FIND: '文字の検索・置換',
     DI: '距離', DIST: '距離', DIM: '寸法', DLI: '長さ寸法', DAL: '平行寸法', DAN: '角度寸法', DRA: '半径寸法', COGO: '測量計算', STA: '測点と離れ', STATION: '測点と離れ',
     CMP: '設計と実測', COMPARE: '設計と実測', HALIGN: '張り合わせ', AL: '張り合わせ', ALIGN: '張り合わせ', LA: '画層', LAYER: '画層', PRINT: '印刷', PLOT: '印刷',
 };
 // 繰り返しに入れないもの（取り消し・表示だけ・選択だけのもの）
-const CTX_NO_REPEAT = new Set(['CANCEL', 'U', 'UNDO', 'REDO', 'Z', 'ZOOM', 'ZE', 'ZA', 'RE', 'REGEN', 'SS', 'SELECTSIMILAR', 'SIMILAR', 'SHOWALL', 'SAVE', 'QSAVE', 'HELP', 'FAV']);
+const CTX_NO_REPEAT = new Set(['CANCEL', 'U', 'UNDO', 'REDO', 'Z', 'ZOOM', 'ZE', 'ZA', 'RE', 'REGEN', 'SS', 'SELECTSIMILAR', 'SIMILAR', 'SHOWALL', 'ISOLATE', 'ISOLATEOBJECTS', 'UNISOLATE', 'UNISOLATEOBJECTS', 'SAVE', 'QSAVE', 'HELP', 'FAV']);
 const _ctx = { el: null, recent: [], pending: null, down: null, downAt: 0, touchAt: 0, items: [] };
 
 // PC（マウスがあって、指で触る画面ではない）か
@@ -90,9 +90,12 @@ function ctxMenuItems(opt) {
         items.push('sep');
         const grouped = sel.some((i) => entities[i] && entities[i].gid);
         items.push({ label: grouped && sel.every((i) => entities[i] && entities[i].gid) ? 'グループ解除' : 'グループ化', run: () => window.toggleGroupOfSelection(), disabled: sel.length < 2 && !grouped });
+        items.push({ label: '一括変更（色・画層・線種…）', hint: 'CH', run: () => window.showBulkPanel() });
+        items.push({ label: '似た図形をぜんぶ一括変更…', run: () => window.showBulkPanel(true) });
         items.push({ label: '類似選択（同じ種類・画層）', hint: 'SS', run: () => window.selectSimilar() });
         items.push({ label: 'プロパティコピー', hint: 'MA', run: () => issueCommand('MATCHPROP'), disabled: sel.length !== 1 });
         items.push({ label: '隠す', run: () => window.hideSelectedEntities() });
+        items.push({ label: 'これだけ表示', run: () => window.bulkIsolate() });
         items.push({ label: '選択へズーム', run: () => window.zoomToSelection() });
         items.push('sep');
         items.push(cmdItem('削除', 'ERASE', 'Del', true));
@@ -109,6 +112,7 @@ function ctxMenuItems(opt) {
     items.push({ label: '元に戻す', hint: 'Ctrl+Z', run: () => undo(), disabled: typeof undoStack !== 'undefined' && !undoStack.length });
     items.push({ label: 'やり直し', hint: 'Ctrl+Y', run: () => redo(), disabled: typeof redoStack !== 'undefined' && !redoStack.length });
     items.push('sep');
+    if(_bulkIsoCount()) items.push({ label: '「これだけ表示」を戻す', run: () => window.bulkUnisolate() });
     items.push({ label: '全体表示', run: () => zoomExtents() });
     items.push({ label: 'クイック選択…', hint: 'QS', run: () => issueCommand('QSELECT') });
     items.push({ label: '文字の検索・置換…', hint: 'FIND', run: () => issueCommand('FIND') });

@@ -506,12 +506,13 @@ window.updateLayerManagerContent = function() {
         <button class="prop-btn lm-bulk-start" onclick="lmBulkColorMode(true)" title="いくつかの画層（すべてでも）を選んで、色をまとめて変えます。図形の個別の色・線種を外して画層に従わせることもできます">🎨 画層の色・線種をまとめて変える</button>`}
         ${(() => {
             // 取り込み時に非表示にした図形を、種類ごとに表示する（円弧・塗りつぶし・そのほか）。取り込んだ塗りつぶしは、また隠せる
-            const hid = entities.filter(en => en.hidden && en.hiddenBy !== 'type'); // 「種類で絞る」で隠した図形は、上の「すべて表示」で戻す（cad-typeview.js）
+            const nIso = entities.filter(en => en.hidden && en.hiddenBy === 'iso').length; // 「これだけ表示」で隠した図形（cad-bulk.js）
+            const hid = entities.filter(en => en.hidden && en.hiddenBy !== 'type' && en.hiddenBy !== 'iso'); // 「種類で絞る」で隠した図形は、上の「すべて表示」で戻す（cad-typeview.js）
             const nFill = hid.filter(en => en.hiddenBy === 'fill').length, nArc = hid.filter(en => en.hiddenBy !== 'fill' && en.type === 'ARC').length;
             const nOther = hid.length - nFill - nArc;
             const nShownFill = entities.filter(en => en.type === 'HATCH' && en.imp && !en.arrow && !en.hidden).length;
             const btn = (kind, label, n, title) => n ? `<button class="prop-btn" style="background:rgba(40,44,52,0.9); color:#61afef; border:1px solid #61afef; font-weight:bold; padding:6px 12px; border-radius:14px; cursor:pointer;" onclick="${kind}" title="${title}">${label} (${n}個)</button>` : '';
-            const html = btn("showHiddenEntities('arc')", '◠ 円弧を表示', nArc, '取り込み時に非表示にした円弧を表示します') +
+            const html = btn('bulkUnisolate()', '👁 「これだけ表示」を戻す', nIso, '「これだけ表示」で隠した図形を表示します') + btn("showHiddenEntities('arc')", '◠ 円弧を表示', nArc, '取り込み時に非表示にした円弧を表示します') +
                 btn("showHiddenEntities('fill')", '▨ 塗りつぶしを表示', nFill, '取り込み時に非表示にした塗りつぶし（塗り・斜線などの模様）を表示します') +
                 btn('hideImportedFills()', '▨ 塗りつぶしを隠す', nShownFill, '取り込んだ塗りつぶしを、また非表示にします（寸法・引出線の矢印は残します）') +
                 btn("showHiddenEntities('other')", '⭕ 隠れ図形を再表示', nOther, 'ファイルで非表示だった図形などを表示します');
@@ -752,7 +753,10 @@ function updatePropertiesPanel() {
         const e = entities[cmdState.highlightIdx];
         const eid = _idOf(e); // 入力欄の onchange には配列番号ではなくIDを埋め込む（画面を開いたまま配列が変わっても別の図形を編集しない）
         const layerColor = layers[e.layer] ? layers[e.layer].color : '#ffffff';
-        let html = `<div style="font-weight:bold;margin-bottom:10px;color:var(--highlight-color);">${e.type}</div>`;
+        // いくつも選んでいるとき、この欄が直すのは最初の1個だけ。まとめて変える窓へ（v5.65）
+        const nSel = (cmdState.selectedIndices || []).length;
+        let html = nSel > 1 ? `<div class="bulk-hint"><span>${nSel}個を選択中。下の欄は最初の1個だけを直します。</span><button class="prop-btn" onclick="showBulkPanel()">🎛 まとめて変える</button></div>` : '';
+        html += `<div style="font-weight:bold;margin-bottom:10px;color:var(--highlight-color);">${e.type}</div>`;
         // 単位を選んでいるときは、欄の数の単位を示す（オプションの表示・操作）
         if(displayUnitChosen('coord') || displayUnitChosen('len')) {
             html += `<div class="prop-unit-note" style="font-size:10px;color:#888;margin:-6px 0 8px;">単位: 座標 ${displayUnit('coord')}・長さ ${displayUnit('len')}</div>`;

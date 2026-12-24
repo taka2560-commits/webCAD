@@ -314,7 +314,7 @@ function matchApply(src, dst, on) {
     };
     if(on.layer && Number.isInteger(src.layer) && layers[src.layer]) set('layer', src.layer);
     if(on.color) set('color', src.color === undefined ? null : src.color);
-    if(on.lt) { set('lt', src.lt); set('lts', src.lts); }
+    if(on.lt) { set('lt', src.lt); set('ltScale', src.ltScale); } // 線種の尺度も（v5.65。以前は名前ちがいで写っていなかった）
     if(on.lw) set('lw', src.lw);
     if(on.height && src.type === 'TEXT' && dst.type === 'TEXT' && src.height > 0) set('height', src.height);
     if(n) { delete dst.bbox; delete dst._hits; }

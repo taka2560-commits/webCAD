@@ -51,7 +51,7 @@ function _isViewGestureActive() {
 // 図形の見た目に影響する状態（選択・ハイライト・画層の表示/色・薄表示とその濃さ・タッチ非表示の候補・UCS）の要約
 function _baseSignature() {
     const pick = layoffPickSet();
-    let s = cmdState.highlightIdx + '|' + (cmdState.selectedIndices || []).join(',') + '|' + (window.ghostLayerMode ? ghostLayerAlpha() : 0) +
+    let s = cmdState.highlightIdx + '|' + (cmdState.selectedIndices || []).join(',') + '|' + (bulkTrueColor() ? 'c' : '') + (window.ghostLayerMode ? ghostLayerAlpha() : 0) +
         '|' + (pick ? [...pick].join(',') : '') + '|' + ucs.originX + ',' + ucs.originY + ',' + ucs.angle + '|';
     for(let i = 0; i < layers.length; i++) s += (layers[i].visible ? '1' : '0') + layers[i].color + ';';
     return s;
@@ -408,8 +408,9 @@ function drawEntities(opts) {
     ctx.save();
     ctx.lineWidth = lineWidthPx(1); // 屋外モードでは2倍
     const fontWeight = outdoorFontWeight(); // 屋外モードでは文字を太字にして縁取る
-    const selSet = new Set(plain ? [] : (cmdState.selectedIndices || []));
-    const hlIdx = plain ? -1 : cmdState.highlightIdx;
+    const own = plain || bulkTrueColor(); // 一括変更で変えたあとは、選んだ図形も本当の色で見せる（cad-bulk.js）
+    const selSet = new Set(own ? [] : (cmdState.selectedIndices || []));
+    const hlIdx = own ? -1 : cmdState.highlightIdx;
     const ghost = !plain && !!window.ghostLayerMode;
     const ghostAlpha = ghost ? ghostLayerAlpha() : 0; // うっすら表示の濃さ（画層一括管理のスライダー）
     const layoffPick = plain ? null : layoffPickSet(); // タッチ非表示で消す候補にした画層（赤く描く）

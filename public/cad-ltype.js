@@ -250,6 +250,8 @@ window.setDrawingLtscale = function(v) {
 function ltypeOptionsHtml(sel, byLayer) {
     const K = _ltKey(sel);
     const opts = byLayer ? [`<option value=""${!K || K === 'BYLAYER' ? ' selected' : ''}>画層に従う</option>`] : [];
+    // いまの線種が一覧に無い（読み込んだ図面の知らない線種）: 「画層に従う」に見せず、その名前を出す
+    if(K && K !== 'BYLAYER' && !ltypeNames().some(n => _ltKey(n) === K)) opts.push(`<option value="${escapeHtml(String(sel))}" selected>${escapeHtml(String(sel))}</option>`);
     ltypeNames().forEach(n => opts.push(`<option value="${escapeHtml(n)}"${_ltKey(n) === K || (!byLayer && !K && n === 'CONTINUOUS') ? ' selected' : ''}>${escapeHtml(ltypeLabel(n))}</option>`));
     return opts.join('');
 }
@@ -257,6 +259,7 @@ function ltypeOptionsHtml(sel, byLayer) {
 function lweightOptionsHtml(sel, byLayer) {
     const has = typeof sel === 'number' && sel >= 0;
     const opts = [`<option value=""${!has ? ' selected' : ''}>${byLayer ? '画層に従う' : '既定（0.25）'}</option>`];
+    if(has && !LWEIGHT_STD.includes(sel)) opts.push(`<option value="${sel}" selected>${(sel / 100).toFixed(2)} mm</option>`); // 一覧に無い太さ（JWW など）
     LWEIGHT_STD.forEach(w => opts.push(`<option value="${w}"${has && sel === w ? ' selected' : ''}>${(w / 100).toFixed(2)} mm</option>`));
     return opts.join('');
 }

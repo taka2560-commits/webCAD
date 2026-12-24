@@ -1,6 +1,6 @@
 // ===== Web CAD 類似選択・クイック選択・文字の検索と置換 =====
 // cad-select.js - 図形をまとめて選ぶ・文字を探す（v5.64）。
-//   類似選択（SELECTSIMILAR・SS）: 選んだ図形と、同じ種類・同じ画層の図形をすべて選ぶ。
+//   類似選択（SELECTSIMILAR・SS）: 選んだ図形と、同じ種類・同じ画層の図形をすべて選ぶ（ブロックの部品なら、同じ名前のブロックの中から。v5.65）。
 //   クイック選択（QSELECT・QS）: 種類・画層・色・文字で絞って選ぶ。選んだあとは、選んだときのバー（移動・削除など）がそのまま使える。
 //   文字の検索・置換（FIND）: 図面の文字・点名を探して、一覧から図面の場所へ。1つずつ、またはまとめて置き換える（↩ 1回で戻せる）。
 // どれも、見えている図形だけが相手（非表示の画層・隠した図形は選ばない・探さない）。
@@ -22,17 +22,30 @@ function selectSetIndexes(idxs) {
 }
 
 // ===================== 類似選択 =====================
-// 同じとみなす鍵: 種類・画層（寸法は寸法の種類、点名の文字・引出線の矢印は別のものとして）
-function similarKey(e) {
-    return [e.type, e.layer, e.type === 'DIMENSION' ? (e.subType || '') : '', e.type === 'TEXT' && e.ptLabel ? 'p' : '', e.type === 'HATCH' && e.arrow ? 'a' : ''].join('|');
+// 条件の始めの形: 種類・画層（寸法は寸法の種類、点名の文字・引出線の矢印は別のものとして）と、ブロックなら同じ名前のブロック
+const SIMILAR_DEFAULT = { type: true, layer: true, block: true, color: false, lt: false, height: false, radius: false };
+// ブロックの名前（ブロックでない図形・自分でまとめたグループは ''）
+function similarBlockName(e) { return e.gid && e.blockName && e.blockName !== 'グループ' ? String(e.blockName) : ''; }
+// 同じとみなす鍵。crit: そろえる条件（省くと SIMILAR_DEFAULT）
+function similarKey(e, crit) {
+    const c = crit || SIMILAR_DEFAULT, k = [];
+    if(c.type) k.push(e.type, e.type === 'DIMENSION' ? (e.subType || '') : '', e.type === 'TEXT' && e.ptLabel ? 'p' : '', e.type === 'HATCH' && e.arrow ? 'a' : '');
+    if(c.layer) k.push(e.layer);
+    if(c.block) k.push(similarBlockName(e));
+    if(c.color) k.push(e.color ? String(e.color).toLowerCase() : '');
+    if(c.lt) { const t = _ltKey(e.lt); k.push(t === 'BYLAYER' ? '' : (t || '')); }
+    // 高さ・半径は、文字・円どうしでだけ比べる（ほかの図形は種類で分ける。高さの無い線が、ほかの全部と「同じ」にならないように）
+    if(c.height) k.push(e.type === 'TEXT' ? 'h' + String(+(+e.height || 0).toPrecision(6)) : e.type);
+    if(c.radius) k.push(e.type === 'CIRCLE' ? 'r' + String(+(+e.radius || 0).toPrecision(6)) : e.type);
+    return JSON.stringify(k);
 }
-// seeds（図形の番号）と同じ種類・同じ画層の、見えている図形の番号
-function selectSimilarIndexes(seeds) {
+// seeds（図形の番号）と、条件（crit）が同じ、見えている図形の番号
+function selectSimilarIndexes(seeds, crit) {
     const keys = new Set();
-    (seeds || []).forEach((i) => { if(entities[i]) keys.add(similarKey(entities[i])); });
+    (seeds || []).forEach((i) => { if(entities[i]) keys.add(similarKey(entities[i], crit)); });
     const out = [];
     if(!keys.size) return out;
-    entities.forEach((e, i) => { if(_selVisible(e) && keys.has(similarKey(e))) out.push(i); });
+    entities.forEach((e, i) => { if(_selVisible(e) && keys.has(similarKey(e, crit))) out.push(i); });
     return out;
 }
 window.selectSimilar = function() {

@@ -378,7 +378,7 @@ function drawDimOrdinate(e, color) {
 function drawAllDimensions(opt) {
     const o = opt || {};
     ctx.save();
-    const hlIdx = o.plain ? -1 : cmdState.highlightIdx;
+    const hlIdx = (o.plain || bulkTrueColor()) ? -1 : cmdState.highlightIdx; // 一括変更で変えたあとは本当の色で（cad-bulk.js）
     const pick = o.plain ? null : layoffPickSet(); // タッチ非表示で消す候補にした画層（赤く描く）
     entities.forEach((e, i) => {
         if(e.type !== 'DIMENSION') return;

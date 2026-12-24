@@ -43,6 +43,7 @@ const FAV_CATALOG = [
     { id: 'MATCHPROP', label: 'Pコピー', icon: '🖌', color: '#ffff00', cat: 'edit' },
     { id: 'FIND', label: '検索・置換', icon: '🔎', cat: 'edit', panel: '🔎 文字の検索・置換', run: () => showFindPanel() },
     { id: 'QSELECT', label: 'クイック選択', icon: '⚡', cat: 'edit', panel: 'クイック選択', run: () => showQuickSelectPanel() },
+    { id: 'CHPROP', label: '一括変更', icon: '🎛', cat: 'edit', panel: '🎛 一括変更', run: () => showBulkPanel() },
     { id: 'TEXTSIZE', label: '文字の大きさ', icon: '🔠', cat: 'edit', panel: '🔠 文字の大きさ', run: () => showTextSizePanel() },
     { id: 'UNDO', label: '戻す', icon: '↩', cat: 'edit', run: () => undo() },
     { id: 'REDO', label: 'やり直し', icon: '↪', cat: 'edit', run: () => redo() },

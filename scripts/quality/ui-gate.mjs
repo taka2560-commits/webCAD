@@ -487,6 +487,17 @@ async function runOne(browser, v, btn, motion) {
         findSetQuery(''); closePropertyPanel();
         showQuickSelectPanel(); await wait(40); fits('クイック選択'); closePropertyPanel();
         processCommand('LE'); await wait(40); fits('引出線 設定'); resetCommand(); closePropertyPanel();
+        // 一括変更（v5.65）: 長い画層名・値がそろわない図形・条件のボタンを全部出しても、はみ出さない
+        layers.push({ name: '現況平面図_道路境界線・構造物（提出用・第3回変更_R6補正）', color: '#ff0000', visible: true });
+        entities.push({ type: 'CIRCLE', layer: layers.length - 1, color: '#12ab34', cx: 98770, cy: -123455, radius: 1.25, lt: 'DASHED', lw: 50, gid: 'gg', blockName: 'とても長いブロックの名前_集水桝_蓋付き' });
+        ensureEntityIds(); _bumpGeomEpoch();
+        selectSetIndexes([n0, n0 + 1, n0 + 2, entities.length - 1]); showBulkPanel(); await wait(60); fits('🎛 一括変更');
+        bulkMode('sim'); await wait(60); fits('🎛 一括変更');
+        const nb = _bulkSelection().length;
+        bulkSet('color', '#00ff00'); await wait(60); fits('🎛 一括変更');
+        if (nb < 32 || _bulkSelection().some((i) => entities[i].color !== '#00ff00')) bad.push(`一括変更: 似た図形 ${nb}個 の色がそろわない`);
+        document.querySelectorAll('#property-panel-content button').forEach((b) => { if (b.scrollWidth > b.clientWidth + 1) bad.push(`一括変更: ボタンの字が切れる「${b.textContent.trim()}」`); });
+        clearSelection(); closePropertyPanel(); layers.pop();
         entities.length = n0; undoStack.length = u0; _bumpGeomEpoch(); render();
         return bad;
     });
