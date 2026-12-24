@@ -444,6 +444,7 @@ window.showProjectList = async function() {
                 const nameEl = document.createElement('div');
                 nameEl.className = 'project-name';
                 nameEl.textContent = p.name + (isCurrent ? ' (現在)' : '');
+                nameEl.title = p.name;
 
                 const metaEl = document.createElement('div');
                 metaEl.className = 'project-meta';

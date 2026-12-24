@@ -626,7 +626,9 @@ window.updateCoordListContent = function() {
         const label = p.name || p.num || '(名称なし)';
         del.title = `点「${label}」を消す`; del.setAttribute('aria-label', del.title);
         del.addEventListener('click', (ev) => { ev.stopPropagation(); window.coordListDeletePoint(p); });
-        row.append(span('cr-num', p.num || ''), span('cr-name', (p.name || '(名称なし)') + (p.kind === 'block' ? ' 🧩' : '')), xyz, del);
+        const nm = span('cr-name', (p.name || '(名称なし)') + (p.kind === 'block' ? ' 🧩' : ''));
+        nm.title = p.name || ''; // 切れた点名を、マウスを載せて読める
+        row.append(span('cr-num', p.num || ''), nm, xyz, del);
         frag.appendChild(row);
     });
     if(list.length > COORD_LIST_MAX_ROWS) {

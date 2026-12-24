@@ -297,6 +297,33 @@ async function runOne(browser, v, btn, motion) {
         if (!r) { fail(run, `${name} のパネルが開きません`); continue; }
         if (!inside(r, vw, vh, 2)) fail(run, `${name} のパネルが画面からはみ出しています ${JSON.stringify(r)}`);
     }
+    // 一覧の仕上げ（v5.63.2）: 点が多い座標一覧を開いたまま知らせが出ても、パネルに重ならず画面の中にある。X・Y の右端が行でそろう。
+    // スマホでは一覧が広い。上のバーの作図画層は、長い名前の頭と後ろが見える（名前そのものは変えない）
+    const lp = await page.evaluate(async () => {
+        closePropertyPanel();
+        const n = entities.length, nl = layers.length, us = undoStack, cur = currentLayerIndex;
+        const pts = [{ num: '1', name: 'KBM.No.12+15.500（仮設・再測）', X: -123456.789, Y: 98765.432, z: 1234.567 }, { num: '2', name: 'T', X: 0.001, Y: -0.002, z: null }];
+        for (let i = 0; i < 60; i++) pts.push({ num: String(i + 3), name: 'K' + i, X: -100000 + i * 1.234, Y: 50000 + i * 2.345, z: null });
+        addSurveyData(pts, []);
+        layers.push({ name: '現況平面図_R6補正$0$A-ANNO-DIMS-寸法文字（提出用・第3回変更）', color: '#ffffff', visible: true }); currentLayerIndex = layers.length - 1; initLayers();
+        const ls = document.getElementById('layer-select'), lo = ls.options[ls.selectedIndex];
+        const layer = { label: lo.getAttribute('label'), text: lo.textContent, shown: ls.getBoundingClientRect().width > 0 };
+        showCoordListPanel(); showUndoSnack('点「K1」を消しました');
+        await new Promise((r) => setTimeout(r, 200));
+        const q = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+        const s = q(document.getElementById('cad-snack')), pp = q(document.getElementById('property-panel')), list = q(document.getElementById('coord-list-rows'));
+        const ys = [...document.querySelectorAll('.coord-row .cr-y')].slice(0, 6).map((e) => Math.round(e.getBoundingClientRect().right * 2) / 2);
+        const nameH = q(document.querySelector('.coord-row .cr-name')).h;
+        hideSnack(); closePropertyPanel();
+        entities.length = n; layers.length = nl; currentLayerIndex = cur; undoStack = us; initLayers(); _bumpGeomEpoch(); render();
+        return { s, pp, list, ys, nameH, layer };
+    });
+    if (!inside(lp.s, vw, vh, 1)) fail(run, `知らせが画面からはみ出しています ${JSON.stringify(lp.s)}`);
+    if (overlap(lp.s, lp.pp)) fail(run, `知らせが、開いている座標一覧のパネルに重なっています ${JSON.stringify(lp.s)} / ${JSON.stringify(lp.pp)}`);
+    if (lp.ys.length < 3 || new Set(lp.ys).size !== 1) fail(run, `座標一覧の Y の右端が、行でそろっていません ${lp.ys.join(', ')}`);
+    if (!inside(lp.list, vw, vh, 1) || (vw < 700 && lp.list.h < vh * 0.45)) fail(run, `座標一覧の一覧が狭いか、画面からはみ出しています ${JSON.stringify(lp.list)}`);
+    if (lp.nameH > 48) fail(run, `座標一覧の長い点名が 3 行以上に折れています（高さ ${lp.nameH}）`);
+    if (lp.layer.shown && (!lp.layer.label || !/^.+….+$/.test(lp.layer.label) || !lp.layer.text.endsWith('第3回変更）'))) fail(run, `上のバーの作図画層の、長い名前の見せ方が違います ${JSON.stringify(lp.layer)}`);
     // 図形の張り合わせ（v5.59）: 動かす図形を別窓に出し、3組を指定した結果のパネルと別窓が画面に収まり、表がはみ出さず、「▶ 動かす」が隠れずに押せる
     const al = await page.evaluate(async () => {
         closePropertyPanel(); resetCommand();

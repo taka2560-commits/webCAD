@@ -1013,6 +1013,35 @@ function init() {
     setupEventListeners();
     render();
 }
+// 上のバーの作図画層: 欄に収まらない画層名は、頭と後ろを残して真ん中を「…」にして見せる（v5.63.2）。
+// 頭から切ると、外部参照の画層（「図面名$0$画層名」）がどれも同じに見える。一覧を開くあいだ（open）は元の名前に戻す。
+// 見せ方だけを変える（option の label 属性）。画層名そのもの（textContent・value）は変えない
+function midEllipsis(text, fits) {
+    if(fits(text)) return text;
+    const cs = Array.from(text);
+    for(let n = cs.length - 1; n >= 2; n--) { // 残す字数を減らしていく。後ろを多めに（頭 1：後ろ 2）
+        const h = Math.max(1, Math.round(n / 3)), t = cs.slice(0, h).join('') + '…' + cs.slice(cs.length - (n - h)).join('');
+        if(fits(t)) return t;
+    }
+    return cs[0] + '…';
+}
+function layerSelectLabel(open) {
+    const s = document.getElementById('layer-select');
+    if(!s) return;
+    Array.from(s.options).forEach((o) => o.removeAttribute('label'));
+    const o = s.options[s.selectedIndex];
+    if(o) s.title = '作図画層: ' + o.textContent;
+    if(open || !o || !s.clientWidth) return; // 隠れているとき・幅の無い環境では、そのまま
+    let ctx = null;
+    try { ctx = (layerSelectLabel.cv || (layerSelectLabel.cv = document.createElement('canvas'))).getContext('2d'); } catch { ctx = null; }
+    if(!ctx) return;
+    const st = getComputedStyle(s);
+    ctx.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+    const room = s.clientWidth - (parseFloat(st.paddingLeft) || 0) - (parseFloat(st.paddingRight) || 0) - 20; // 20: ▼ の分
+    const t = midEllipsis(o.textContent, (x) => ctx.measureText(x).width <= room);
+    if(t !== o.textContent) o.setAttribute('label', t);
+}
+window.addEventListener('resize', () => layerSelectLabel());
 function initLayers() {
     const s = document.getElementById('layer-select'); 
     const fsS = document.getElementById('fs-layer-select');
@@ -1030,9 +1059,11 @@ function initLayers() {
     if(fsS) fsS.value = currentLayerIndex;
 
     updateLayerColorDisplay();
+    layerSelectLabel();
+    if(s) { s.onpointerdown = s.onkeydown = () => layerSelectLabel(true); s.onblur = () => layerSelectLabel(); }
 
     // onchange代入にすることで、initLayersが複数回呼ばれてもリスナーが多重登録されない
-    const handleChange = (e) => { window.changeCurrentLayer(e.target.value); };
+    const handleChange = (e) => { window.changeCurrentLayer(e.target.value); layerSelectLabel(); };
     if(s) s.onchange = handleChange;
     if(fsS) fsS.onchange = handleChange;
 }
@@ -1043,6 +1074,7 @@ window.changeCurrentLayer = function(val) {
     updateLayerColorDisplay();
     const s = document.getElementById('layer-select');
     if(s && s.value != val) s.value = val;
+    layerSelectLabel();
     const fsS = document.getElementById('fs-layer-select');
     if(fsS && fsS.value != val) fsS.value = val;
     

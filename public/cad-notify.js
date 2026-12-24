@@ -56,12 +56,65 @@ function showSnack(msg, o) {
     s.classList.add('show');
     clearTimeout(s._timer);
     s._timer = setTimeout(hideSnack, o.ms || 6000);
+    _snackWatch(true);
+    snackPlace();
 }
+// 知らせを、開いているパネル（座標一覧・測量計算など）に重ならない所に出す（v5.63.2）。
+// 以前は、いつも画面の下の真ん中に出て、パネルの下のほうのボタン（CSV出力・全部消す など）を隠していた。
+// 重なるときだけ、順に: パネルの左か右（広いほう。同じ高さ）→ パネルの上 → パネルの下 → 画面のいちばん上。どこにも入らなければ、いつもの所
+const SNACK_GAP = 8;
+function snackPlace() {
+    const s = document.getElementById('cad-snack');
+    if(!s) return;
+    ['left', 'right', 'top', 'bottom', 'margin', 'maxWidth'].forEach((k) => { s.style[k] = ''; }); // いつもの所（下の真ん中）
+    if(!s.classList.contains('show')) return;
+    const p = document.getElementById('property-panel');
+    if(!p || getComputedStyle(p).display === 'none') return;
+    const G = SNACK_GAP, vw = window.innerWidth, r = s.getBoundingClientRect(), q = p.getBoundingClientRect();
+    if(!r.width || !q.width) return;
+    const hits = (a) => a.left < q.right + G && q.left - G < a.right && a.top < q.bottom + G && q.top - G < a.bottom;
+    if(!hits(r)) return;
+    const shown = (id) => { const e = document.getElementById(id), b = e ? e.getBoundingClientRect() : null; return b && b.width > 0 && b.height > 0 ? b : null; };
+    const tool = shown('toolbar'), bar = shown('top-bar');
+    const set = (o) => { s.style.margin = '0'; s.style.right = 'auto'; Object.keys(o).forEach((k) => { s.style[k] = o[k]; }); };
+    // 1) パネルの左か右（広いほう）。高さはいつもと同じ。幅が足りなければ、文を折って細くする
+    const x0 = tool && tool.right < q.left ? tool.right + G : G;
+    // 右下の ？・コマンドのボタンが同じ高さにあれば、その手前まで
+    let x1 = vw - G;
+    ['guide-help-btn', 'command-line-area'].forEach((id) => { const b = shown(id); if(b && b.left > q.right && b.top < r.bottom && r.top < b.bottom) x1 = Math.min(x1, b.left - G); });
+    const sides = [{ from: x0, to: q.left - G }, { from: q.right + G, to: x1 }].sort((a, b) => (b.to - b.from) - (a.to - a.from));
+    for(const sd of sides) {
+        const room = sd.to - sd.from;
+        if(room < Math.min(r.width, 280)) continue;
+        const w = Math.min(r.width, room);
+        set({ maxWidth: w + 'px', left: Math.round(sd.from + (room - w) / 2) + 'px' });
+        return;
+    }
+    // 2) パネルの上（上のバーとのあいだ） 3) パネルの下 4) 画面のいちばん上（上のバーに重ねる。数秒で消える）
+    const tops = [q.top - G - r.height, q.bottom + G, G];
+    const ok = [tops[0] >= (bar ? bar.bottom + 4 : G), tops[1] + r.height <= r.bottom + 0.5, G + r.height <= q.top - G];
+    const k = ok.indexOf(true);
+    if(k >= 0) set({ left: Math.round(r.left) + 'px', top: Math.round(tops[k]) + 'px', bottom: 'auto' });
+}
+// 知らせが出ているあいだ、パネルの出し入れ・移動（style・class）・中身の入れ替えで変わる大きさ・画面の大きさに合わせて置き直す
+let _snackObs = null, _snackSize = null, _snackRaf = 0;
+function _snackWatch(on) {
+    if(_snackObs) { _snackObs.disconnect(); _snackObs = null; }
+    if(_snackSize) { _snackSize.disconnect(); _snackSize = null; }
+    const p = document.getElementById('property-panel');
+    if(!on || !p || !window.MutationObserver) return;
+    const again = () => { window.cancelAnimationFrame(_snackRaf); _snackRaf = requestAnimationFrame(snackPlace); };
+    _snackObs = new window.MutationObserver(again);
+    _snackObs.observe(p, { attributes: true, attributeFilter: ['style', 'class'] });
+    if(window.ResizeObserver) { _snackSize = new window.ResizeObserver(again); _snackSize.observe(p); }
+}
+window.addEventListener('resize', () => snackPlace());
 function hideSnack() {
     const s = document.getElementById('cad-snack');
     if(!s) return;
     s.classList.remove('show');
     clearTimeout(s._timer);
+    _snackWatch(false);
     s.querySelectorAll('.sn-act').forEach((b) => { b.onclick = null; }); // 送るファイル（大きい PDF のことも）を持ち続けない
 }
 
