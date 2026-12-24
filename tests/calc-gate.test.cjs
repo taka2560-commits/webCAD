@@ -1348,6 +1348,57 @@ describe('計算ゲート（独立した答えとの照合）', () => {
         }
     });
 
+    // ===================== 取り込みの円弧（ポリラインのふくらみ・塗りの境界） =====================
+    describe('取り込みの円弧を折れ線に直す細かさ（v5.69）', () => {
+        // もとの円弧を、中心・半径・始まりの角・挟角（符号つき）で決め、そこからふくらみを作る（アプリの式と逆向き）
+        const arc = (cx, cy, r, a0, th) => ({ cx, cy, r, th, a: { x: cx + r * Math.cos(a0), y: cy + r * Math.sin(a0), bulge: Math.tan(th / 4) }, b: { x: cx + r * Math.cos(a0 + th), y: cy + r * Math.sin(a0 + th) } });
+        // 折れ線と円弧のいちばん離れた所: 線の真ん中と中心の距離（垂線の足）と半径の差
+        const worst = (g, P) => { let w = 0; for(let i = 1; i < P.length; i++) w = Math.max(w, g.r - Math.hypot((P[i].x + P[i - 1].x) / 2 - g.cx, (P[i].y + P[i - 1].y) / 2 - g.cy)); return w; };
+        const len = (P) => P.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - P[i].x, p.y - P[i].y), 0);
+        const J = (c) => JSON.parse(app.eval(`JSON.stringify(${c})`));
+        const load = (unit, verts, sc, closed) => { app.eval(`_beginImport(${unit})`); return J(`convertDxfEntity({ type: 'LWPOLYLINE', vertices: ${JSON.stringify(verts)}, shape: ${!!closed} }, 0, 0, ${sc || 1}, ${sc || 1}, 0)`); };
+        after(() => app.eval('_beginImport(6)'));
+        let seed = 569; const rnd = (a, b) => { seed = (seed * 1103515245 + 12345) % 2147483648; return a + (b - a) * seed / 2147483648; };
+
+        it('半径 1000m・11° の円弧が、1本の直線にならない（前は真ん中で 4.6m ずれた）', () => {
+            const g = arc(-36000, -145000, 1000, 0.3, 11 * Math.PI / 180), e = load(6, [g.a, g.b]);
+            assert.ok(g.r * (1 - Math.cos(g.th / 2)) > 4.6, '直線にすると 4.6m ずれる円弧');
+            assert.ok(worst(g, e.points) <= 0.0011, `ずれ ${worst(g, e.points)}`);
+            assert.ok(Math.abs(len(e.points) - 1000 * g.th) < 0.001, '長さも 1mm 以内');
+            assert.equal(e.apx, 1);
+        });
+        it('いろいろな円弧（300通り）: 端は動かず、点は円の上、ずれは 1mm か弧の長さの100万分の1まで', () => {
+            for(let k = 0; k < 300; k++) {
+                const r = 10 ** rnd(-1, 4.3), th = rnd(0.002, 6.0) * (rnd(0, 1) < 0.5 ? -1 : 1), g = arc(rnd(-5e4, 5e4), rnd(-2e5, 2e5), r, rnd(-3, 3), th);
+                const P = load(6, [g.a, g.b]).points, L = r * Math.abs(th);
+                assert.deepEqual([P[0].x, P[0].y, P.at(-1).x, P.at(-1).y], [g.a.x, g.a.y, g.b.x, g.b.y]);
+                P.forEach((p) => assert.ok(Math.abs(Math.hypot(p.x - g.cx, p.y - g.cy) - r) < 1e-6 * Math.max(1, r / 100), `r=${r} th=${th}`));
+                assert.ok(worst(g, P) <= Math.max(0.001, L * 1e-6) * 1.02 + 1e-6 * Math.max(1, r / 100), `r=${r} th=${th} ずれ ${worst(g, P)}`);
+                assert.ok(L - len(P) >= -1e-6 && (L - len(P)) / L < 0.0017, `長さ r=${r} th=${th}`);
+                assert.ok(P.length <= 930, `点が多すぎない ${P.length}`);
+            }
+        });
+        it('mm の図面: ずれは 1mm まで。mm と書かれた m の図面でも、弧の長さの5万分の1まで', () => {
+            for(let k = 0; k < 200; k++) {
+                const r = 10 ** rnd(0, 7), th = rnd(0.01, 6), g = arc(0, 0, r, rnd(-3, 3), th), P = load(4, [g.a, g.b]).points, L = r * th, w = worst(g, P);
+                assert.ok(w <= Math.max(1, L * 1e-6) * 1.02 + r * 1e-12, `mm r=${r} th=${th} ずれ ${w}`);
+                assert.ok(w <= Math.max(0.001, L * 2e-5) * 1.02 + r * 1e-12, `実は m r=${r} th=${th} ずれ ${w}`);
+            }
+        });
+        it('ブロックの縮尺・閉じる区間・塗りの境界（ふくらみ・円弧の辺）も同じ細かさ', () => {
+            const g = arc(0, 0, 1, 0, 0.2), P = load(6, [g.a, g.b], 1000).points; // 1/1000 で描いたブロックを 1000 倍で置く
+            assert.ok(worst(Object.assign({}, g, { r: 1000 }), P) <= 0.0011);
+            const c = arc(0, 0, 1000, 0, 0.2), q = load(6, [c.b, { x: 0, y: 0 }, c.a], 1, true).points; // 最後の点 → 最初の点が円弧
+            assert.ok(worst(c, q.slice(2).concat([q[0]])) <= 0.0011);
+            const sector = Math.PI * 1000 * 1000 * 0.2 / (2 * Math.PI); // 扇形の面積
+            const hatch = (path) => J(`makeImportedHatch([${JSON.stringify(path)}], { pt: (x, y) => ({ x, y }), vec: (x, y) => ({ x, y }), k: 1 }, { base: {}, solid: true })`).target.points;
+            const area = (R) => Math.abs(R.reduce((s, p, i) => { const n = R[(i + 1) % R.length]; return s + p.x * n.y - n.x * p.y; }, 0)) / 2;
+            const o = { x: 0, y: 0 }, a = { x: c.a.x, y: c.a.y }, b = c.b;
+            [hatch({ poly: [o, c.a, b] }), hatch({ edges: [{ t: 'line', a: o, b: a }, { t: 'arc', c: o, r: 1000, a0: 0, a1: 0.2, ccw: true }, { t: 'line', a: b, b: o }] })]
+                .forEach((R) => assert.ok(Math.abs(area(R) - sector) < 0.2, `面積 ${area(R)}（正しくは ${sector}。直線なら 667㎡ 足りない）`));
+        });
+    });
+
     // ===================== 登録の点検 =====================
     const CALC_FUNCS = [
         'cogoInverse', 'cogoPolar', 'cogoAzFromBacksight', 'cogoIntersectLines', 'cogoIntersectAzimuths', 'cogoIntersectDistances',
@@ -1361,6 +1412,7 @@ describe('計算ゲート（独立した答えとの照合）', () => {
         'stationPath', 'stationLength', 'stationProject', 'stationPoint', 'stationFormat', 'stationParse', 'stationPegList',
         'compareMatch', 'compareMm', 'cogoTsubo', 'cogoHectare', 'cogoAreaUnitText',
         'entityLength', 'entityAreaRaw', 'arcSpan', 'lineAzimuth',
+        'arcSegCount', 'expandBulgeVertices',
     ];
     const EXEMPT = {
         cogoAreaCsv: '求積表の CSV の文字（値は cogoAreaTable・cogoAreaFooter で照合済み。cogo.test.cjs で書式を確認）',

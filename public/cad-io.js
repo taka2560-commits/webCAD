@@ -423,13 +423,24 @@ function expandInsert(insertEnt, blocks, depth, gid, blockName, blkStyle) {
 }
 
 // ===== 幾何ヘルパー =====
-// 円弧の区間があるか（あれば、折れ線に直した長さ・面積は「約」。小さな角度の円弧は弦1本になり、点の数では分からない）
+// 円弧の区間があるか（あれば、折れ線に直した長さ・面積は「約」。小さな円弧は弦1本のこともあり、点の数では分からない）
 function bulgeIsUsed(vertices, closed) { return vertices.some((v, i) => Math.abs(4 * Math.atan(v.bulge || 0)) >= 1e-9 && (closed || i < vertices.length - 1)); }
-// ポリラインの bulge（円弧セグメント）を折れ線で近似展開する。bulge = tan(挟角/4)、正=反時計回り
-function expandBulgeVertices(vertices, closed, segsPer90) {
+// 円弧を何本の線に分けるか。theta: 挟角（ラジアン）、r: 半径（図面の単位）、segsPer90: 90°あたりの最少の本数。
+// 弦と円弧のいちばん離れた所（矢高）が 1mm を超えないように決める（v5.69。以前は角度だけで決めていて、半径 1000m・11° が1本の線になり、
+// 真ん中で 4.6m ずれた）。本数の上限は、矢高が弧の長さの 100万分の1 になるところまで。
+// ファイルの単位が mm のときは、実際は m の図面（AutoCAD のひな形のまま mm と書かれたもの）でも大きくずれないよう、弧の長さの 5万分の1 も守る
+function arcSegCount(theta, r, segsPer90) {
+    const th = Math.abs(theta), floor = Math.max(1, Math.ceil(th / (Math.PI / 2) * (segsPer90 || 8)));
+    if(!(r > 0) || !isFinite(r) || !(th > 0)) return floor;
+    const byTol = (tol) => th / (4 * Math.asin(Math.min(1, Math.sqrt(tol / (2 * r))))), byLen = (k) => Math.sqrt(th / (8 * k));
+    let n = Math.min(byTol(0.001), byLen(1e-6));
+    if(_importUnit === 'mm') n = Math.max(Math.min(byTol(1), byLen(1e-6)), Math.min(byTol(0.001), byLen(2e-5)));
+    return floor * Math.max(1, Math.ceil(n / floor - 1e-9)); // 角度で決めた本数の倍数（前からある点はそのまま残り、間に点が足される）
+}
+// ポリラインの bulge（円弧セグメント）を折れ線で近似展開する。bulge = tan(挟角/4)、正=反時計回り。scale: このあと掛ける倍率（ブロックの縮尺）
+function expandBulgeVertices(vertices, closed, segsPer90, scale) {
     const out = [];
     const n = vertices.length;
-    segsPer90 = segsPer90 || 8;
     for(let i = 0; i < n; i++) {
         const v = vertices[i];
         out.push({ x: v.x, y: v.y });
@@ -448,7 +459,7 @@ function expandBulgeVertices(vertices, closed, segsPer90) {
         const sgn = bulge > 0 ? 1 : -1;
         const cx = mx + sgn * lnx * h, cy = my + sgn * lny * h;
         const a1 = Math.atan2(v.y - cy, v.x - cx);
-        const steps = Math.max(1, Math.ceil(Math.abs(theta) / (Math.PI / 2) * segsPer90));
+        const steps = arcSegCount(theta, r * (Math.abs(scale) || 1), segsPer90);
         for(let k = 1; k < steps; k++) {
             const a = a1 + theta * k / steps;
             out.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
@@ -545,7 +556,7 @@ function convertDxfEntity(e, offX, offY, scaleX, scaleY, rotation, blk) {
         const verts = (e.vertices || []).filter(v => v && typeof v.x === 'number' && typeof v.y === 'number');
         if(verts.length < 2) return null;
         const closed = !!e.shape;
-        const pts = expandBulgeVertices(verts, closed).map(v => ({ x: tx(v.x, v.y), y: ty(v.x, v.y) }));
+        const pts = expandBulgeVertices(verts, closed, 8, Math.max(sAbs, Math.abs(scaleY))).map(v => ({ x: tx(v.x, v.y), y: ty(v.x, v.y) }));
         if(pts.length >= 2) return mk(Object.assign({ type: 'PLINE', points: pts, closed }, bulgeIsUsed(verts, closed) ? { apx: 1 } : {})); // apx: 円弧を折れ線に直した（長さ・面積は「約」）
         return null;
     }

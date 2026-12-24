@@ -326,7 +326,7 @@ function convertDwgDatabaseToApp(db) {
                     // 以前は 1 で判定していたため、閉じた四角形の閉じる辺（最後の点→最初の点。左上から描いた長方形では左の辺）が消え、
                     // 逆に法線を持つ開いた線が閉じていた。POLYLINE2D の flag は DXF と同じく 1 が「閉じている」
                     const closed = !!ent.closed || !!ent.isClosed || (ent.type === 'LWPOLYLINE' ? !!(ent.flag & 512) : !!(ent.flag & 1));
-                    const pts = expandBulgeVertices(verts, closed).map(v => ({ x: tx(v.x, v.y), y: ty(v.x, v.y) }));
+                    const pts = expandBulgeVertices(verts, closed, 8, Math.max(sAbs, Math.abs(sY))).map(v => ({ x: tx(v.x, v.y), y: ty(v.x, v.y) }));
                     if (pts.length >= 2) {
                         const pl = Object.assign({ type: 'PLINE', points: pts, closed }, bulgeIsUsed(verts, closed) ? { apx: 1 } : {}, base); // apx: 円弧を折れ線に直した（長さ・面積は「約」）
                         // アプリが書き出した区画（拡張データ WEBCAD に区画名・区画番号）は、区画に戻す（v5.58.3）

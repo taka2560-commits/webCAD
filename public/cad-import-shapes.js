@@ -56,13 +56,13 @@ const HATCH_SEGS = 72; // 円1周を何本の線で近似するか
 
 // 円弧・楕円弧の辺の点。中心 c、長軸の端（中心から）(mx, my)、短軸の比 ratio、媒介変数の始め a0・終わり a1（ラジアン）。
 // 右回り（ccw でない）の辺は、AutoCAD の決まりで角度が x 軸で折り返して入っているので、符号を変えて右回りにたどる
-function _hatchArcPts(cx, cy, mx, my, ratio, a0, a1, ccw) {
+function _hatchArcPts(cx, cy, mx, my, ratio, a0, a1, ccw, scale) {
     const TAU = Math.PI * 2;
     const s = ccw ? a0 : -a0, e = ccw ? a1 : -a1, dir = ccw ? 1 : -1;
     let sweep = dir > 0 ? e - s : s - e;
     sweep %= TAU;
     if(sweep <= 1e-9) sweep += TAU;
-    const n = Math.max(4, Math.ceil(sweep / TAU * HATCH_SEGS));
+    const n = Math.max(4, arcSegCount(sweep, Math.hypot(mx, my) * Math.max(1, Math.abs(ratio) || 1) * (Math.abs(scale) || 1), HATCH_SEGS / 4)); // 輪郭の線（ポリライン）と同じ細かさ（cad-io.js）
     const nx = -my * ratio, ny = mx * ratio; // 短軸（長軸を左へ 90° 回して比を掛ける）
     const out = [];
     for(let k = 0; k <= n; k++) {
@@ -73,15 +73,16 @@ function _hatchArcPts(cx, cy, mx, my, ratio, a0, a1, ccw) {
 }
 // 境界の1つの道を点の列にする。path: { poly: [{x,y,bulge}] } か { edges: [辺] }。
 // 辺: { t:'line', a, b } / { t:'arc', c, r, a0, a1, ccw } / { t:'ell', c, mx, my, ratio, a0, a1, ccw } / { t:'spline', deg, knots, ctrl, fit }（角度はラジアン）
-function hatchPathPoints(path) {
-    if(path.poly) return path.poly.length >= 2 ? expandBulgeVertices(path.poly, true, 16) : [];
+// scale: このあと掛ける倍率（ブロックの縮尺）
+function hatchPathPoints(path, scale) {
+    if(path.poly) return path.poly.length >= 2 ? expandBulgeVertices(path.poly, true, 16, scale) : [];
     const ring = [];
     const d2 = (p, q) => (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y);
     (path.edges || []).forEach(ed => {
         let pts = null;
         if(ed.t === 'line') pts = [ed.a, ed.b];
-        else if(ed.t === 'arc') pts = _hatchArcPts(ed.c.x, ed.c.y, ed.r, 0, 1, ed.a0, ed.a1, ed.ccw);
-        else if(ed.t === 'ell') pts = _hatchArcPts(ed.c.x, ed.c.y, ed.mx, ed.my, ed.ratio || 1, ed.a0, ed.a1, ed.ccw);
+        else if(ed.t === 'arc') pts = _hatchArcPts(ed.c.x, ed.c.y, ed.r, 0, 1, ed.a0, ed.a1, ed.ccw, scale);
+        else if(ed.t === 'ell') pts = _hatchArcPts(ed.c.x, ed.c.y, ed.mx, ed.my, ed.ratio || 1, ed.a0, ed.a1, ed.ccw, scale);
         else if(ed.t === 'spline') pts = (ed.ctrl && ed.ctrl.length >= 2) ? evalBSplinePoints(ed.ctrl, ed.deg || 3, ed.knots, Math.min(200, Math.max(16, ed.ctrl.length * 8))) : (ed.fit || []);
         if(!pts || pts.length < 2) return;
         // 辺の向きがそろっていないファイルもあるので、前の辺の終わりに近い端から足す
@@ -168,8 +169,8 @@ function readDwgFillTransparency(lib, dwg) {
     return out;
 }
 function makeImportedHatch(paths, xf, opt) {
-    const rings = [];
-    (paths || []).forEach(p => { const r = _hatchCleanRing(hatchPathPoints(p).map(q => xf.pt(q.x, q.y))); if(r.length >= 3) rings.push(r); });
+    const rings = [], ex = xf.vec(1, 0), ey = xf.vec(0, 1), scale = Math.max(Math.hypot(ex.x, ex.y), Math.hypot(ey.x, ey.y));
+    (paths || []).forEach(p => { const r = _hatchCleanRing(hatchPathPoints(p, scale).map(q => xf.pt(q.x, q.y))); if(r.length >= 3) rings.push(r); });
     if(!rings.length) return null;
     rings.sort((a, b) => Math.abs(_hatchRingArea(b)) - Math.abs(_hatchRingArea(a)));
     const target = { type: 'PLINE', points: rings[0], closed: true };

@@ -297,7 +297,7 @@ function convertJwwToApp(j) {
     const isSim = (m) => Math.abs(Math.hypot(m[0], m[1]) - Math.hypot(m[2], m[3])) < 1e-9 * Math.max(1, Math.hypot(m[0], m[1])) && Math.abs(m[0] * m[2] + m[1] * m[3]) < 1e-9 * Math.max(1, m[0] * m[0] + m[1] * m[1]);
     const det = (m) => m[0] * m[3] - m[1] * m[2];
     const ellipsePts = (o, m, a0, a1) => {
-        const n = Math.max(8, Math.ceil(Math.abs(a1 - a0) / (Math.PI * 2) * 72)), out = [];
+        const n = Math.max(8, arcSegCount(a1 - a0, o.r * Math.max(1, o.flat || 1) * Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])), 18)), out = [];
         const ct = Math.cos(o.tilt || 0), stl = Math.sin(o.tilt || 0), rx = o.r, ry = o.r * (o.flat || 1);
         for(let k = 0; k <= n; k++) {
             const t = a0 + (a1 - a0) * k / n, u = rx * Math.cos(t), v = ry * Math.sin(t);

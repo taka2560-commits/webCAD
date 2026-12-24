@@ -68,9 +68,9 @@ describe('選んだ図形の内容のカード', () => {
         app.set('window.__a', db([{ x: 0, y: 0, bulge: 1 }, { x: 10, y: 0 }]));
         app.set('window.__b', db([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 4 }]));
         app.eval(`entities.push(...convertDwgDatabaseToApp(__a).entities, ...convertDwgDatabaseToApp(__b).entities); ensureEntityIds();`);
-        pick(0); assert.match(card().長さ, /^約 15\.6\d+ m$/, '半円 15.708 を折れ線にした長さ');
+        pick(0); assert.match(card().長さ, /^約 15\.70[78] m$/, '半円 15.708 を細かい折れ線にした長さ');
         pick(1); assert.equal(card().長さ, '14 m');
-        pick(0, 1); assert.match(card().長さの合計, /^約 29\.6/);
+        pick(0, 1); assert.match(card().長さの合計, /^約 29\.70/);
     });
 
     it('いくつも選んだとき: 数・中身・長さの合計・そろっていない値は「いろいろ」', () => {
@@ -122,7 +122,7 @@ describe('選んだ図形の内容のカード', () => {
         pick(1); app.eval(`changeEntityPropById(entities[1].id, 'x2', '0')`); assert.equal(calc(), '長さ4 m方向角0°00′00″');
     });
 
-    it('小さな角度の円弧（弦1本になる）でも「約」。使わない最後のふくらみでは付けない。つなぐ順によらず残る', () => {
+    it('小さな角度の円弧でも「約」。使わない最後のふくらみでは付けない。つなぐ順によらず残る', () => {
         const b = Math.tan(11 / 4 * Math.PI / 180);
         const f = (v, c) => app.eval(`bulgeIsUsed(${JSON.stringify(v)}, ${c})`);
         assert.equal(f([{ x: 0, y: 0, bulge: b }, { x: 191, y: 0 }], false), true);
@@ -130,7 +130,7 @@ describe('選んだ図形の内容のカード', () => {
         assert.equal(f([{ x: 0, y: 0 }, { x: 191, y: 0, bulge: b }], true), true);
         app.set('window.__c', { tables: { LAYER: { entries: [{ name: '0', colorIndex: 7 }] }, BLOCK_RECORD: { entries: [] } }, entities: [{ type: 'LWPOLYLINE', handle: 'A', layer: '0', flag: 0, vertices: [{ x: 0, y: 0, bulge: b }, { x: 191, y: 0 }] }] });
         app.eval(`entities.push(...convertDwgDatabaseToApp(__c).entities); ensureEntityIds();`);
-        pick(0); assert.equal(card().長さ, '約 191 m');
+        pick(0); assert.equal(card().長さ, '約 191.294 m', '弦 191m・11° の弧の長さ（直線の 191 ではない）');
         app.eval(`entities.length = 0`);
         put(`{ type: 'PLINE', layer: 0, color: null, closed: false, points: [{ x: 0, y: 0 }, { x: 5, y: 0 }] }, { type: 'PLINE', layer: 0, color: null, closed: false, apx: 1, points: [{ x: 5, y: 0 }, { x: 9, y: 3 }] }`);
         assert.deepEqual(app.val(`[editJoinPlan([0, 1], 1e-6), editJoinPlan([1, 0], 1e-6)].map((p) => p.made[0].entity.apx)`), [1, 1]);
