@@ -593,7 +593,7 @@ function convertDxfEntity(e, offX, offY, scaleX, scaleY, rotation, blk) {
     // HATCH（塗りつぶし。読むのは cad-import-shapes.js）: 境界を輪にし、斜線などの模様は線の定義のまま持つ。オプションで非表示
     const xf = { pt: (x, y) => ({ x: tx(x, y), y: ty(x, y) }), vec: tvec, k: sAbs };
     if(e.type === 'HATCH') {
-        return makeImportedHatch(e.paths, xf, { base, solid: e.solid, name: e.name, lines: e.lines, angle: e.angle, scale: e.scale, hide: _importHideFills });
+        return makeImportedHatch(e.paths, xf, { base, solid: e.solid, name: e.name, lines: e.lines, angle: e.angle, scale: e.scale, transparency: e.transparency, hide: _importHideFills });
     }
     // MULTILEADER（マルチ引出線）: 引出の線・矢印・水平の線・文字
     if(e.type === 'MULTILEADER') return makeImportedMleader(e, xf, base, rotation);
@@ -737,6 +737,7 @@ function exportDxf() {
             if(hex) extra.push([62, hexToAci(hex)]);
             if(ent && typeof ent.lw === 'number' && ent.lw >= 0) extra.push([370, ent.lw]);
             if(ent && ent.ltScale > 0 && ent.ltScale !== 1) extra.push([48, ent.ltScale]);
+            if(ent && ent.type === 'HATCH' && ent.alpha !== undefined) extra.push([440, 0x02000000 + Math.round(hatchAlpha(ent) * 255)]); // 透過度（変えたものだけ）
             if(!extra.length) return;
             const shapes = d.activeLayer && d.activeLayer.shapes;
             const shape = shapes && shapes[shapes.length - 1];

@@ -108,8 +108,10 @@ async function pdfBuild(doc, info, compress) {
     objs[9] = `<< /Title <FEFF${pdfHexText(info.title || '')}> /Creator (Web CAD) /Producer (Web CAD) /CreationDate (${date}) >>`;
     for(let i = 0; i < pages.length; i++) {
         const pg = pages[i], imgs = pg.images || [];
+        // 透過度を変えた塗り（/A70 gs = 濃さ 70%）。中身で使っている分だけ
+        const gsx = [...new Set(String(pg.content).match(/^\/A\d+(?= gs$)/gm) || [])].map((n) => ` ${n} << /Type /ExtGState /ca ${n.slice(2) / 100} /CA ${n.slice(2) / 100} >>`).join('');
         const xo = imgs.length ? ` /XObject << ${imgs.map((im, j) => `/${im.name} ${imgNo[i][j]} 0 R`).join(' ')} >>` : '';
-        objs[pageNo[i] - 1] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdfNum(pg.W)} ${pdfNum(pg.H)}] /Resources << /Font << /F1 5 0 R >> /ExtGState << /GS0 8 0 R /GS1 9 0 R >>${xo} >> /Contents ${contNo[i]} 0 R >>`;
+        objs[pageNo[i] - 1] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdfNum(pg.W)} ${pdfNum(pg.H)}] /Resources << /Font << /F1 5 0 R >> /ExtGState << /GS0 8 0 R /GS1 9 0 R${gsx} >>${xo} >> /Contents ${contNo[i]} 0 R >>`;
         const raw = enc.encode(pg.content), z = await deflate(raw);
         objs[contNo[i] - 1] = { dict: z ? ' /Filter /FlateDecode' : '', data: z || raw };
         imgs.forEach((im, j) => {
@@ -210,7 +212,8 @@ function printCompose(o, center, rot, meta, lay) {
     setWin(P.inner);
     const outside = (e) => {
         const b = (e.type === 'DIMENSION' || e.type === 'HATCH') ? null : (e.bbox || calcBBox(e));
-        return b && isFinite(b.minX) && (b.maxX < win.minX || b.minX > win.maxX || b.maxY < win.minY || b.minY > win.maxY);
+        const pad = e.type === 'POINT' ? 0.8 * pointSizeK(e) / mmU : 0; // 点の印の分
+        return b && isFinite(b.minX) && (b.maxX + pad < win.minX || b.minX - pad > win.maxX || b.maxY + pad < win.minY || b.minY - pad > win.maxY);
     };
 
     // 図を描く範囲で切り抜く
@@ -242,7 +245,7 @@ function printCompose(o, center, rot, meta, lay) {
             out.push('h S'); return;
         }
         if(t === 'POINT') {
-            const s = T(e.x, e.y), r = 0.8 * k;
+            const s = T(e.x, e.y), r = 0.8 * k * pointSizeK(e);
             out.push(`${pdfNum(s[0] - r)} ${pdfNum(s[1])} m ${pdfNum(s[0] + r)} ${pdfNum(s[1])} l ${pdfNum(s[0])} ${pdfNum(s[1] - r)} m ${pdfNum(s[0])} ${pdfNum(s[1] + r)} l S`);
             return;
         }
@@ -265,9 +268,10 @@ function printCompose(o, center, rot, meta, lay) {
         if(t === 'HATCH' && e.target) {
             const g = e.target;
             const rings = (g.type === 'PLINE' && g.points) ? [g.points].concat(g.holes || []) : null;
+            const gsPct = hatchPrintPct(e), fillPct = e.pat ? Math.round(gsPct * 0.3) : gsPct; // 透過度（cad-ltype.js）
             // 斜線などの模様: 輪で切り抜いて線を引く（線・間の長さは省いて実線。用紙で 0.3mm より細かいときは薄く塗る）
-            if(e.pat && rings && printHatchLines(e, mmU, (a, b) => out.push(M(T(a.x, a.y)) + ' m ' + M(T(b.x, b.y)) + ' l'), () => { out.push('q'); rings.forEach(r => poly(r, true, '')); out.push('W* n'); }, () => out.push('S Q'))) return;
-            out.push('/GS1 gs');
+            if(e.pat && rings && printHatchLines(e, mmU, (a, b) => out.push(M(T(a.x, a.y)) + ' m ' + M(T(b.x, b.y)) + ' l'), () => { out.push('q'); if(gsPct < 100) out.push(`/A${gsPct} gs`); rings.forEach(r => poly(r, true, '')); out.push('W* n'); }, () => out.push('S Q'))) return;
+            out.push(fillPct === 30 ? '/GS1 gs' : `/A${fillPct} gs`); // GS1 = 標準（0.3）
             setFill(c);
             if(g.type === 'CIRCLE') { arcPath(g.cx, g.cy, g.radius, 0, Math.PI * 2, true); out.push('h f'); }
             else if(g.type === 'RECTANG') poly([{ x: g.x1, y: g.y1 }, { x: g.x2, y: g.y1 }, { x: g.x2, y: g.y2 }, { x: g.x1, y: g.y2 }], true, 'f');

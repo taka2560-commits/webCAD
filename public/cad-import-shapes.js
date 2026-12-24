@@ -160,6 +160,9 @@ function makeImportedHatch(paths, xf, opt) {
         e.pat = { name: String(opt.name || ''), lines };
         if(!lines.length) e.pat.dense = true; // 形の分からない模様は、薄く塗る
     }
+    // 透過度（DXF の 440。上の桁が 2 のときだけ図形ごとの値で、下の 1 バイトが濃さ）
+    const tr = Number(opt.transparency) || 0;
+    if((tr >>> 24) === 2) setHatchTransp(e, Math.min(HATCH_TRANSP_MAX, Math.round(100 - (tr & 255) / 2.55)));
     if(opt.hide) { e.hidden = true; e.hiddenBy = 'fill'; }
     return e;
 }
@@ -225,11 +228,11 @@ function drawHatchPattern(e, ringPath) {
     }
     if(!lines || !lines.length) {
         // 細かすぎる・形の分からない模様: 薄く塗る
-        ctx.globalAlpha = 0.25; ringPath(); ctx.fill('evenodd');
+        ctx.globalAlpha *= 0.25; ringPath(); ctx.fill('evenodd'); // 呼ぶ側で透過度が入っている
         ctx.restore();
         return;
     }
-    ctx.globalAlpha = 1; ctx.lineWidth = lineWidthPx(1);
+    ctx.lineWidth = lineWidthPx(1);
     for(const { l, ux, uy, k0, k1 } of plan) {
         const dash = _hatchDashPx(l.d);
         ctx.setLineDash(dash ? dash.arr : []);
@@ -307,7 +310,7 @@ function _dxfCommon(type, tags) {
         if(c === 8) e.layer = v; else if(c === 62) e.colorIndex = Number(v); else if(c === 420) e.color = Number(v);
         else if(c === 67) e.inPaperSpace = Number(v) !== 0; else if(c === 330) e.ownerHandle = String(v); else if(c === 5) e.handle = String(v);
         else if(c === 60) e.visible = Number(v) === 0; else if(c === 6) e.lineType = String(v); else if(c === 370) e.lineweight = Number(v);
-        else if(c === 48) e.lineTypeScale = Number(v);
+        else if(c === 48) e.lineTypeScale = Number(v); else if(c === 440) e.transparency = Number(v);
         else continue;
         seen.add(c);
     }

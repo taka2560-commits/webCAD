@@ -794,8 +794,8 @@ function updatePropertiesPanel() {
             html += `<div class="prop-row"><div class="prop-label">線種の尺度</div><input class="prop-val prop-lts" type="number" step="any" value="${e.ltScale > 0 ? e.ltScale : 1}" onchange="changeEntityPropById(${eid}, 'ltScale', this.value, this)"></div>`;
         }
         html += `<div class="prop-row"><div class="prop-label">表示</div><input class="sw" role="switch" type="checkbox" ${e.hidden?'':'checked'} onchange="changeEntityPropById(${eid}, 'hidden', !this.checked)"></div>`;
-        if(e.type === 'POINT' || e.size !== undefined) {
-            html += `<div class="prop-row"><div class="prop-label">サイズ</div><input class="prop-val" type="number" step="0.1" value="${e.size||10}" onchange="changeEntityPropById(${eid}, 'size', this.value, this)"></div>`;
+        if(e.type === 'POINT') { // 印の大きさ（10 が標準。cad-ltype.js）
+            html += `<div class="prop-row"><div class="prop-label" title="点の印の大きさ。10 が標準">サイズ</div><input class="prop-val" type="number" step="1" min="1" max="100" title="10 が標準（1〜100）" value="${pointSizeOf(e)}" onchange="changeEntityPropById(${eid}, 'size', this.value, this)"></div>`;
         }
         if(e.type === 'POINT') {
             // 測点の情報（SIMA・座標CSV・座標一覧で使う）。座標は画面表示と同じ X＝北・Y＝東
@@ -847,7 +847,7 @@ function updatePropertiesPanel() {
             html += `<div class="prop-row"><div class="prop-label">高さ</div><input class="prop-val" type="number" step="any" value="${_propNum(e.height, 'len')}" onchange="changeEntityPropById(${eid}, 'height', this.value, this)"></div>`;
         } else if(e.type === 'HATCH') {
             html += `<div class="prop-row"><div class="prop-label">対象図形</div><input class="prop-val" type="text" value="${e.target.type}" readonly></div>`;
-            html += `<div class="prop-row"><div class="prop-label">透過度</div><input class="prop-val" type="number" step="0.1" min="0" max="1" value="${e.alpha!==undefined?e.alpha:0.5}" onchange="changeEntityPropById(${eid}, 'alpha', this.value, this)"></div>`;
+            html += `<div class="prop-row"><div class="prop-label" title="0 = べた塗り。大きいほど透ける">透過度（%）</div><input class="prop-val" type="number" step="5" min="0" max="90" title="0 = べた塗り。大きいほど透ける（0〜90）" value="${hatchTransp(e)}" onchange="changeEntityPropById(${eid}, 'transp', this.value, this)"></div>`;
         } else if(e.type === 'DIMENSION') {
             html += `<div class="prop-row"><div class="prop-label">種類</div><input class="prop-val" type="text" value="${e.subType}" readonly></div>`;
             html += `<div class="prop-row"><div class="prop-label">文字上書き</div><input class="prop-val" type="text" value="${escapeHtml(e.textOverride||'')}" placeholder="自動" onchange="changeEntityPropById(${eid}, 'textOverride', this.value)"></div>`;
@@ -872,8 +872,9 @@ window.changeEntityProp = function(idx, prop, val, el) {
     if(!PROP_TEXT_KEYS.includes(prop)) {
         const num = parseFloat(typeof cogoHalfWidth === 'function' ? cogoHalfWidth(val) : val);
         const bad = !isFinite(num) ? '数を入れてください'
-            : ((PROP_LENGTH_KEYS.includes(prop) || prop === 'size' || prop === 'ltScale') && num <= 0) ? '0 より大きい数を入れてください'
-            : (prop === 'alpha' && (num < 0 || num > 1)) ? '0〜1 の数を入れてください' : '';
+            : ((PROP_LENGTH_KEYS.includes(prop) || prop === 'ltScale') && num <= 0) ? '0 より大きい数を入れてください'
+            : (prop === 'size' && (num < POINT_SIZE_MIN || num > POINT_SIZE_MAX)) ? `${POINT_SIZE_MIN}〜${POINT_SIZE_MAX} の数を入れてください（10 が標準）`
+            : (prop === 'transp' && (num < 0 || num > HATCH_TRANSP_MAX)) ? `0〜${HATCH_TRANSP_MAX} の数を入れてください（0 = べた塗り）` : '';
         if(bad) {
             if(el && typeof fieldError === 'function') { fieldError(el, `${bad}（この欄はまだ変わっていません）`); return; }
             if(typeof showToast === 'function') showToast(`${bad}（元の値に戻しました）`, 2500);
@@ -902,6 +903,8 @@ window.changeEntityProp = function(idx, prop, val, el) {
     else if(prop==='textOverride') entities[idx].textOverride = val===''?null:val;
     else if(prop==='lt') { if(!val || String(val).toUpperCase() === 'BYLAYER') delete entities[idx].lt; else entities[idx].lt = String(val); } // 線種（空は画層に従う）
     else if(prop==='lw') { const w = Number(val); if(val === '' || val === null || !(w >= 0)) delete entities[idx].lw; else entities[idx].lw = w; } // 線の太さ（1/100 mm）
+    else if(prop==='size') setPointSize(entities[idx], Number(val));
+    else if(prop==='transp') setHatchTransp(entities[idx], Number(val));
     else if(prop==='hidden') { entities[idx].hidden = (val === 'true' || val === true); delete entities[idx].hiddenBy; } // 自分で切り替えた: 隠した理由は消す（v5.60.1）
     else {
         let num = parseFloat(val);

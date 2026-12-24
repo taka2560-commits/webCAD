@@ -264,6 +264,28 @@ function lweightOptionsHtml(sel, byLayer) {
     return opts.join('');
 }
 
+// ===== 点の大きさ・塗りつぶしの透過度（プロパティ欄・一括変更。v5.66） =====
+// 点の大きさ: e.size は 10 が標準（書かない）。画面・用紙での印の大きさの倍率で、拡大しても変わらない
+const POINT_SIZE_STD = 10, POINT_SIZE_MIN = 1, POINT_SIZE_MAX = 100;
+function pointSizeOf(e) { const s = Number(e && e.size); return s > 0 && isFinite(s) ? Math.min(POINT_SIZE_MAX, Math.max(POINT_SIZE_MIN, s)) : POINT_SIZE_STD; }
+function pointSizeK(e) { return pointSizeOf(e) / POINT_SIZE_STD; }
+function setPointSize(e, v) { if(v === POINT_SIZE_STD) delete e.size; else e.size = v; }
+// 塗りつぶしの濃さ: e.alpha は 0（見えない）〜1（べた）。書いていなければ、塗りは 0.5、斜線などの模様は 1（これまでの見え方）。
+// 人に見せるのは透過度（%）= 100 - 濃さ。AutoCAD と同じ向き・同じ範囲（0〜90。0 = べた塗り）
+const HATCH_TRANSP_MAX = 90;
+function hatchAlphaStd(e) { return e && e.pat ? 1 : 0.5; }
+function hatchAlpha(e) {
+    const a = e && typeof e.alpha === 'number' && isFinite(e.alpha) ? e.alpha : hatchAlphaStd(e);
+    return Math.min(1, Math.max(1 - HATCH_TRANSP_MAX / 100, a));
+}
+function hatchTransp(e) { return Math.round((1 - hatchAlpha(e)) * 100); }
+function setHatchTransp(e, t) { const a = Math.round(100 - t) / 100; if(a === hatchAlphaStd(e)) delete e.alpha; else e.alpha = a; }
+// 印刷（PDF）の濃さ（%）。塗りは紙では標準（画面 0.5）を 0.3 にしているので、べた塗り = 1 とのあいだをつなぐ。模様の線は画面と同じ
+function hatchPrintPct(e) {
+    const a = hatchAlpha(e);
+    return Math.round(100 * (e.pat ? a : a <= 0.5 ? a * 0.6 : 0.3 + (a - 0.5) * 1.4));
+}
+
 // ===== コマンド: LTSCALE（線種の尺度）・LWDISPLAY（線の太さの表示） =====
 function processLtypeCommand(cmd) {
     if(cmd === 'LTSCALE' || cmd === 'LTS') {

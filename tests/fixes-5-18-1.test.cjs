@@ -99,7 +99,7 @@ describe('v5.18.1 の不具合の修正', () => {
     it('3. プロパティ欄: 数でない値・0 以下の半径・範囲外の透明度は受け付けず、元の値のまま。全角の数は読む', () => {
         app.eval(`entities.push({ type: 'CIRCLE', layer: 0, color: null, cx: 10, cy: 20, radius: 5 }); ensureEntityIds();`);
         const undo0 = app.eval('undoStack.length');
-        for (const [prop, v] of [['cx', ''], ['cx', 'abc'], ['radius', '-3'], ['radius', '0'], ['alpha', '2']]) {
+        for (const [prop, v] of [['cx', ''], ['cx', 'abc'], ['radius', '-3'], ['radius', '0'], ['transp', '91']]) {
             app.eval(`changeEntityProp(0, '${prop}', '${v}')`);
             assert.deepEqual(app.val('[entities[0].cx, entities[0].cy, entities[0].radius, entities[0].alpha]'), [10, 20, 5, null], `${prop}=${v}`);
             assert.match(toast(), /元の値に戻しました/);

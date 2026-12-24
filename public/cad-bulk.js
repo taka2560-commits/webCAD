@@ -70,25 +70,32 @@ const _bulkGet = {
     ltScale: (e) => (e.ltScale > 0 ? e.ltScale : 1),
     height: (e) => +(+e.height || 0).toPrecision(9),
     radius: (e) => +(+e.radius || 0).toPrecision(12),
+    size: pointSizeOf, transp: hatchTransp, // cad-ltype.js
 };
 // その項目を持つ図形だけ
 const _bulkHas = {
     layer: () => true, color: () => true,
     lt: (e) => BULK_LINE_TYPES.includes(e.type), lw: (e) => BULK_LINE_TYPES.includes(e.type), ltScale: (e) => BULK_LINE_TYPES.includes(e.type),
     height: (e) => e.type === 'TEXT', radius: (e) => e.type === 'CIRCLE',
+    size: (e) => e.type === 'POINT', transp: (e) => e.type === 'HATCH' && !e.arrow, // 引出線の矢印は塗りつぶしに数えない
 };
-const BULK_LABELS = { layer: '画層', color: '色', lt: '線種', lw: '線の太さ', ltScale: '線種の尺度', height: '文字の高さ', radius: '円の半径' };
+const BULK_LABELS = { layer: '画層', color: '色', lt: '線種', lw: '線の太さ', ltScale: '線種の尺度', height: '文字の高さ', radius: '円の半径', size: '点のサイズ', transp: '塗りの透過度' };
+// 数の範囲（書いていないものは、0 より大きい数）
+const BULK_RANGE = { size: { min: POINT_SIZE_MIN, max: POINT_SIZE_MAX }, transp: { min: 0, max: HATCH_TRANSP_MAX } };
 
 /**
  * idx の図形の性質 prop を v にする（↩ 1回分）。変えた数を返す（もう同じ・その項目を持たない図形は数えない。0 なら ↩ も積まない）
- *   v: layer は画層の番号、color は '#rrggbb' か ''（画層の色）、lt は線種の名前か ''、lw は 1/100mm か ''、ltScale は倍率、height・radius は図面の単位の長さ
+ *   v: layer は画層の番号、color は '#rrggbb' か ''（画層の色）、lt は線種の名前か ''、lw は 1/100mm か ''、ltScale は倍率、height・radius は図面の単位の長さ、size は 1〜100（10 が標準）、transp は %（0 = べた塗り）
  */
 function bulkApply(idx, prop, v) {
     const has = _bulkHas[prop], get = _bulkGet[prop];
     if(!has) return 0;
     if(prop === 'layer' && !(Number.isInteger(v) && layers[v])) return 0;
     if(['ltScale', 'height', 'radius'].includes(prop) && !(v > 0 && isFinite(v))) return 0;
-    const want = get({ [prop]: v });
+    const R = BULK_RANGE[prop];
+    if(R && !(v >= R.min && v <= R.max)) return 0;
+    if(prop === 'transp') v = Math.round(v); // 1% きざみ（端数があると、同じ値でも「変わった」になる）
+    const want = prop === 'transp' ? v : get({ [prop]: v });
     const list = idx.filter((i) => { const e = entities[i]; return e && has(e) && get(e) !== want; });
     if(!list.length) return 0;
     if(prop === 'height') return textSizeSetHeights(list, () => v); // 点名の位置も合わせる・↩ も積む（cad-textsize.js）
@@ -98,6 +105,8 @@ function bulkApply(idx, prop, v) {
         if(prop === 'layer') e.layer = v;
         else if(prop === 'color') e.color = v ? String(v) : null;
         else if(prop === 'radius') e.radius = v;
+        else if(prop === 'size') setPointSize(e, v);
+        else if(prop === 'transp') setHatchTransp(e, v);
         else if(v === '' || (prop === 'ltScale' && v === 1)) delete e[prop]; // 画層に従う・尺度 1（書かないのと同じ）
         else e[prop] = v;
         delete e.bbox; delete e._hits;
@@ -200,6 +209,8 @@ function _bulkRender() {
     }
     if(of('height').length) { const t = val('height'); h += row('height', '文字の高さ', _bulkNumInput('height', t, t.mixed ? '' : displayUnitNum(t.value, 'len'), displayUnitTag('len'))); }
     if(of('radius').length) { const r = val('radius'); h += row('radius', '円の半径', _bulkNumInput('radius', r, r.mixed ? '' : displayUnitNum(r.value, 'len'), displayUnitTag('len'))); }
+    if(of('size').length) { const s = val('size'); h += row('size', '点のサイズ', _bulkNumInput('size', s, s.mixed ? '' : String(s.value), '10 が標準')); }
+    if(of('transp').length) { const t = val('transp'); h += row('transp', '塗りの透過度', _bulkNumInput('transp', t, t.mixed ? '' : String(t.value), '%（0 = べた）')); }
     if(nLine && nLine < idx.length) h += '<div class="cogo-note">線種・線の太さは線と円に、文字の高さは文字にだけ効きます。</div>';
     // 表示
     h += `<div class="ts-sec" style="margin-top:8px;">表示</div><div class="cogo-btns">
@@ -223,7 +234,7 @@ function _bulkShow(html) {
 // ===== 変える =====
 function _bulkWhat(prop, v) {
     return prop === 'layer' ? `画層「${layers[v].name}」` : prop === 'color' ? (v ? `色 ${v}` : '画層の色') : prop === 'lt' ? `線種 ${v ? ltypeLabel(v) : '画層に従う'}`
-        : prop === 'lw' ? `線の太さ ${v === '' ? '画層に従う' : (v / 100).toFixed(2) + ' mm'}` : prop === 'ltScale' ? `線種の尺度 ${v}` : `${BULK_LABELS[prop]} ${lengthText(v)}`;
+        : prop === 'lw' ? `線の太さ ${v === '' ? '画層に従う' : (v / 100).toFixed(2) + ' mm'}` : prop === 'ltScale' ? `線種の尺度 ${v}` : prop === 'size' ? `点のサイズ ${v}` : prop === 'transp' ? `塗りの透過度 ${Math.round(v)}%` : `${BULK_LABELS[prop]} ${lengthText(v)}`;
 }
 // 欄・ボタンから。画層は番号、線の太さは数にする
 window.bulkSet = function(prop, raw) {
@@ -245,10 +256,10 @@ window.bulkSet = function(prop, raw) {
 window.bulkSetNum = function(prop, el) {
     if(el.value === el.defaultValue) return;
     if(String(el.value).trim() === '') { _bulkRenderSoon(); return; } // 空にしただけなら変えない
-    const v = fieldNum(el, { gt: 0, what: BULK_LABELS[prop] });
+    const v = fieldNum(el, Object.assign({ what: BULK_LABELS[prop] }, BULK_RANGE[prop] || { gt: 0 }));
     if(v === undefined || v === null) return;
     if(!_bulkReady()) { _bulkRenderSoon(); return; }
-    const d = _bulk.drawn, w = prop === 'ltScale' ? v : (displayUnit('len') === d.unit ? fromDisplayUnit(v, 'len') : v * d.k);
+    const d = _bulk.drawn, w = prop !== 'height' && prop !== 'radius' ? v : (displayUnit('len') === d.unit ? fromDisplayUnit(v, 'len') : v * d.k);
     const idx = d.ids.map((id) => entityIndexById(id)).filter((i) => i >= 0 && _selVisible(entities[i]));
     const n = bulkApply(idx, prop, w);
     el.defaultValue = el.value; // 同じ欄からもう一度呼ばれても、二重に変えない

@@ -334,7 +334,7 @@ function drawOneEntity(e, color) {
         ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y); ctx.lineTo(p3.x,p3.y); ctx.lineTo(p4.x,p4.y); ctx.closePath(); ctx.stroke();
     }
     else if(e.type==='PLINE'&&e.points.length>1) { ctx.beginPath(); const f=wcsToScreen(e.points[0].x,e.points[0].y); ctx.moveTo(f.x,f.y); for(let i=1;i<e.points.length;i++){const p=wcsToScreen(e.points[i].x,e.points[i].y);ctx.lineTo(p.x,p.y);} if(e.closed)ctx.closePath(); ctx.stroke(); }
-    else if(e.type==='POINT') { const r=4; const p=wcsToScreen(e.x,e.y); ctx.beginPath();ctx.arc(p.x,p.y,r*0.4,0,Math.PI*2);ctx.stroke(); ctx.beginPath();ctx.moveTo(p.x-r,p.y);ctx.lineTo(p.x+r,p.y);ctx.moveTo(p.x,p.y-r);ctx.lineTo(p.x,p.y+r);ctx.stroke(); }
+    else if(e.type==='POINT') { const r=4*pointSizeK(e); const p=wcsToScreen(e.x,e.y); ctx.beginPath();ctx.arc(p.x,p.y,r*0.4,0,Math.PI*2);ctx.stroke(); ctx.beginPath();ctx.moveTo(p.x-r,p.y);ctx.lineTo(p.x+r,p.y);ctx.moveTo(p.x,p.y-r);ctx.lineTo(p.x,p.y+r);ctx.stroke(); }
     else if(e.type==='ELLIPSE') {
         const c=wcsToScreen(e.cx,e.cy);
         ctx.beginPath(); ctx.ellipse(c.x, c.y, e.rx*view.scale, e.ry*view.scale, -(e.rotation || 0) - view.rotation, 0, Math.PI*2); ctx.stroke();
@@ -356,7 +356,8 @@ function drawOneEntity(e, color) {
         ctx.restore();
     }
     else if(e.type==='HATCH') {
-        ctx.fillStyle = ctx.strokeStyle; ctx.globalAlpha = 0.5;
+        const ga = ctx.globalAlpha; // うっすら表示の画層なら、その薄さに重ねる
+        ctx.fillStyle = ctx.strokeStyle; ctx.globalAlpha = ga * hatchAlpha(e); // 透過度（cad-ltype.js）
         const tgt = e.target;
         if(tgt.type==='RECTANG') {
             const p1=wcsToScreen(tgt.x1,tgt.y1), p2=wcsToScreen(tgt.x2,tgt.y1);
@@ -373,7 +374,7 @@ function drawOneEntity(e, color) {
             if(e.pat && typeof drawHatchPattern === 'function') drawHatchPattern(e, ringPath);
             else { ringPath(); ctx.fill('evenodd'); }
         }
-        ctx.globalAlpha = 1.0;
+        ctx.globalAlpha = ga;
     }
 }
 
@@ -463,7 +464,8 @@ function drawEntities(opts) {
         // BBoxカリング（事前計算＆画面外をスキップ）
         if(e.bbox === undefined && e.type !== 'HATCH') e.bbox = calcBBox(e);
         const bb = e.bbox;
-        if(bb && (bb.maxX < viewMinX || bb.minX > viewMaxX || bb.maxY < viewMinY || bb.minY > viewMaxY)) continue;
+        const pad = e.type === 'POINT' ? 4 * pointSizeK(e) / sc : 0; // 点の印は、点が画面のすぐ外でも端が見える
+        if(bb && (bb.maxX + pad < viewMinX || bb.minX - pad > viewMaxX || bb.maxY + pad < viewMinY || bb.minY - pad > viewMaxY)) continue;
 
         const alpha = lyrVisible ? 1 : ghostAlpha; // 非表示レイヤーはうっすら表示（濃さはスライダー。初めは15%）
         let raw = null;
@@ -523,7 +525,7 @@ function drawEntities(opts) {
             ctx.ellipse(cx, cy, e.rx * sc, e.ry * sc, th, 0, Math.PI * 2);
         } else if(t === 'POINT') {
             begin(color, alpha);
-            const r = 4, px = TX(e.x, e.y), py = TY(e.x, e.y);
+            const r = 4 * pointSizeK(e), px = TX(e.x, e.y), py = TY(e.x, e.y);
             ctx.moveTo(px + r * 0.4, py); ctx.arc(px, py, r * 0.4, 0, Math.PI * 2);
             ctx.moveTo(px - r, py); ctx.lineTo(px + r, py); ctx.moveTo(px, py - r); ctx.lineTo(px, py + r);
         } else if(t === 'TEXT') {
