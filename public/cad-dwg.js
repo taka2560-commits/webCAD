@@ -52,6 +52,8 @@ async function loadDwgFile(file) {
         const db = libredwg.convert(dwg);
         db.__layerLt = readDwgLayerLinetypes(libredwg, dwg); // 画層の線種（読込エンジンは空にしているので引き直す。cad-ltype.js）
 
+        db.__fillTr = readDwgFillTransparency(libredwg, dwg); // 塗りつぶしの透過度（下）
+
         // C側のメモリ解放
         libredwg.dwg_free(dwg);
 
@@ -364,13 +366,13 @@ function convertDwgDatabaseToApp(db) {
                 if (src.length === 4 && ent.type !== '3DFACE') { const p3 = src[2], p4 = src[3]; src = (Math.abs(p3.x - p4.x) < 1e-9 && Math.abs(p3.y - p4.y) < 1e-9) ? [src[0], src[1], p3] : [src[0], src[1], p4, p3]; }
                 const pts = src.map(p => ({ x: tx(p.x, p.y), y: ty(p.x, p.y) }));
                 // SOLID・TRACE は塗り（塗りつぶしと同じくオプションで非表示）。3DFACE は面の縁の線
-                const f = ent.type === '3DFACE' ? (pts.length >= 3 ? Object.assign({ type: 'PLINE', points: pts, closed: true }, base) : null) : makeImportedFill(pts, base, _importHideFills);
+                const f = ent.type === '3DFACE' ? (pts.length >= 3 ? Object.assign({ type: 'PLINE', points: pts, closed: true }, base) : null) : makeImportedFill(pts, base, _importHideFills, (db.__fillTr || {})[ent.handle]);
                 if (f) push(f, gid, blockName); else noteSkip(ent.type);
             } else if (ent.type === 'HATCH') {
                 // 塗りつぶし: 境界（ふくらみ付きの折れ線、または辺）を輪にし、模様は線の定義のまま持つ（cad-import-shapes.js）。オプションで非表示
                 const paths = (ent.boundaryPaths || []).map(bp => Array.isArray(bp.vertices) ? { poly: bp.vertices.map(v => ({ x: v.x, y: v.y, bulge: v.bulge || 0 })) } : { edges: (bp.edges || []).map(_dwgHatchEdge).filter(Boolean) });
                 const lines = (ent.definitionLines || []).map(l => ({ a: l.angle || 0, bx: (l.base && l.base.x) || 0, by: (l.base && l.base.y) || 0, ox: (l.offset && l.offset.x) || 0, oy: (l.offset && l.offset.y) || 0, d: l.dashLengths || [] }));
-                const h = makeImportedHatch(paths, xf, { base, solid: ent.solidFill === 1, name: ent.patternName, lines, angle: (ent.patternAngle || 0) * 180 / Math.PI, scale: ent.patternScale, hide: _importHideFills });
+                const h = makeImportedHatch(paths, xf, { base, solid: ent.solidFill === 1, name: ent.patternName, lines, angle: (ent.patternAngle || 0) * 180 / Math.PI, scale: ent.patternScale, transparency: (db.__fillTr || {})[ent.handle], hide: _importHideFills });
                 if (h) push(h, gid, blockName); else noteSkip('HATCH');
             } else if (ent.type === 'LEADER') {
                 // 引出線: 折れ線と、始めの点の矢印（大きさは寸法の設定 DIMASZ × DIMSCALE）

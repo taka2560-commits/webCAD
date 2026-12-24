@@ -137,6 +137,36 @@ function _hatchBuiltinLines(name, angDeg, scale, size) {
 // 取り込んだ塗りつぶしを、アプリの HATCH（target・holes・pat）にする。
 //   paths: 元の座標の境界。xf: { pt(x,y) → {x,y}、vec(x,y) → {x,y}、k: 長さの倍率 }。
 //   opt: { base（画層・色）, solid, name, lines（線の定義。角度ラジアン・元の座標）, angle（模様の角度°）, scale, hide }
+// 取り込んだ塗りの透過度。v は DXF の 440 の形: 上の桁が 2 のときだけ図形ごとの値で、下の 1 バイトが濃さ（255 = べた）。
+// 画層・ブロックに従うもの（0・1）は、アプリの標準の濃さのまま
+function _setImportedTransp(e, v) {
+    const tr = Number(v) || 0;
+    if((tr >>> 24) === 2) setHatchTransp(e, Math.min(HATCH_TRANSP_MAX, Math.round(100 - (tr & 255) / 2.55)));
+}
+// DWG の色の記録（読込エンジンの Dwg_Color）から、透過度を 440 の形で取り出す。図形ごとの値でなければ 0。
+//   エンジンは、自由な色（トゥルーカラー）と透過度の両方がある図形で 2 つを入れ替えて返す（alpha 側に色 0xC2RRGGBB、rgb 側に透過度 0x020000AA）。
+//   そのまま alpha を使うと、色の青の値を濃さとまちがえる
+function dwgTransparency440(c) {
+    if(!c) return 0;
+    if(c.alpha_type === 2) return 0x02000000 + (c.alpha & 255);
+    if(c.alpha_type === 0xC2 && (c.rgb >>> 24) === 2) return c.rgb >>> 0;
+    return 0;
+}
+// DWG の塗り（HATCH 78・SOLID 31・TRACE 32）の透過度: { 図形のハンドル: 440 の形の値 }。変換したあとの値は入れ替わったままなので、変換前の記録から読む
+function readDwgFillTransparency(lib, dwg) {
+    const out = {};
+    try {
+        const n = lib.dwg_get_num_objects(dwg);
+        for(let i = 0; i < n; i++) {
+            const obj = lib.dwg_get_object(dwg, i), t = obj ? lib.dwg_object_get_fixedtype(obj) : 0;
+            if(t !== 78 && t !== 31 && t !== 32) continue;
+            const ent = lib.dwg_object_to_entity(obj);
+            const v = ent ? dwgTransparency440(lib.dwg_object_entity_get_color_object(ent)) : 0;
+            if(v) out[lib.dwg_object_entity_get_handle_object(ent).value.toString(16).toUpperCase()] = v;
+        }
+    } catch(e) { console.warn('塗りつぶしの透過度を読めませんでした:', e); }
+    return out;
+}
 function makeImportedHatch(paths, xf, opt) {
     const rings = [];
     (paths || []).forEach(p => { const r = _hatchCleanRing(hatchPathPoints(p).map(q => xf.pt(q.x, q.y))); if(r.length >= 3) rings.push(r); });
@@ -160,17 +190,16 @@ function makeImportedHatch(paths, xf, opt) {
         e.pat = { name: String(opt.name || ''), lines };
         if(!lines.length) e.pat.dense = true; // 形の分からない模様は、薄く塗る
     }
-    // 透過度（DXF の 440。上の桁が 2 のときだけ図形ごとの値で、下の 1 バイトが濃さ）
-    const tr = Number(opt.transparency) || 0;
-    if((tr >>> 24) === 2) setHatchTransp(e, Math.min(HATCH_TRANSP_MAX, Math.round(100 - (tr & 255) / 2.55)));
+    _setImportedTransp(e, opt.transparency);
     if(opt.hide) { e.hidden = true; e.hiddenBy = 'fill'; }
     return e;
 }
 // 塗りの多角形（SOLID・TRACE）。pts は図面の座標（3〜4点）
-function makeImportedFill(pts, base, hide) {
+function makeImportedFill(pts, base, hide, transparency) {
     const r = _hatchCleanRing(pts);
     if(r.length < 3) return null;
     const e = Object.assign({}, base, { type: 'HATCH', imp: 1, target: { type: 'PLINE', points: r, closed: true } });
+    _setImportedTransp(e, transparency);
     if(hide) { e.hidden = true; e.hiddenBy = 'fill'; }
     return e;
 }

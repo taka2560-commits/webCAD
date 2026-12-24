@@ -118,6 +118,35 @@ describe('点のサイズ・塗りつぶしの透過度', () => {
         assert.deepEqual(app.errors(), []);
     });
 
+    it('DWG の色の記録から透過度を取り出す（自由な色のときは、エンジンが色と透過度を入れ替えて返す）', () => {
+        const f = (c) => app.eval(`dwgTransparency440(${JSON.stringify(c)})`);
+        assert.equal(f({ alpha_type: 2, alpha: 0x7f, rgb: 0, flag: 0x20 }), 0x0200007f);
+        assert.equal(f({ alpha_type: 0xc2, alpha: 0x6e, rgb: 0x0200007f, flag: 0xa0 }), 0x0200007f, '青の値 0x6e を濃さとまちがえない');
+        assert.equal(f({ alpha_type: 1, alpha: 0, rgb: 0 }), 0, 'ブロックに従う');
+        assert.equal(f({ alpha_type: 0, alpha: 0, rgb: 0xc2ffffff }), 0, '色だけ');
+        assert.equal(f({ alpha_type: 0xc2, alpha: 5, rgb: 0 }), 0);
+        assert.equal(app.eval('dwgTransparency440(null)'), 0);
+        // AutoCAD の透過度 0〜90% が、同じ % で入る（濃さは切り捨ての 1 バイト）
+        const back = app.val(`Array.from({ length: 91 }, (_, t) => { const h = {}; _setImportedTransp(h, 0x02000000 + Math.floor(255 * (100 - t) / 100)); return hatchTransp(h); })`);
+        assert.deepEqual(back, Array.from({ length: 91 }, (_, t) => t));
+    });
+
+    it('DWG を開く: 塗りつぶし・ソリッド・ブロックの中の塗りに透過度が入る。値の無い塗りは標準のまま', () => {
+        const fill = (handle, x) => ({ type: 'HATCH', handle, layer: '0', solidFill: 1, patternName: 'SOLID', boundaryPaths: [{ vertices: [{ x, y: 0 }, { x: x + 5, y: 0 }, { x: x + 5, y: 5 }, { x, y: 5 }] }] });
+        // 変換前の記録（読込エンジンの関数のまね）
+        app.eval(`window.__raw = [[78, 0xA1n, { alpha_type: 2, alpha: 25, rgb: 0 }], [78, 0xA2n, { alpha_type: 0xC2, alpha: 9, rgb: 0x020000FF }], [78, 0xA3n, { alpha_type: 0, alpha: 0, rgb: 0 }], [31, 0xA4n, { alpha_type: 2, alpha: 102, rgb: 0 }], [19, 0xA5n, { alpha_type: 2, alpha: 102, rgb: 0 }], [78, 0xB1n, { alpha_type: 2, alpha: 76, rgb: 0 }]];
+            window.__lib = { dwg_get_num_objects: () => __raw.length, dwg_get_object: (d, i) => __raw[i], dwg_object_get_fixedtype: (o) => o[0], dwg_object_to_entity: (o) => o, dwg_object_entity_get_color_object: (o) => o[2], dwg_object_entity_get_handle_object: (o) => ({ value: o[1] }) };`);
+        app.set('window.__db', { tables: { LAYER: { entries: [{ name: '0', colorIndex: 7 }] }, BLOCK_RECORD: { entries: [{ name: 'B', entities: [fill('B1', 0)] }] } },
+            entities: [fill('A1', 0), fill('A2', 10), fill('A3', 20), { type: 'SOLID', handle: 'A4', layer: '0', corner1: { x: 30, y: 0 }, corner2: { x: 35, y: 0 }, corner3: { x: 30, y: 5 }, corner4: { x: 35, y: 5 } }, { type: 'INSERT', name: 'B', layer: '0', insertionPoint: { x: 50, y: 0 } }] });
+        app.eval('__db.__fillTr = readDwgFillTransparency(__lib, 0);');
+        assert.deepEqual(app.val('Object.keys(__db.__fillTr)'), ['A1', 'A2', 'A4', 'B1'], '塗りだけを読む');
+        const got = app.val(`convertDwgDatabaseToApp(__db).entities.filter((e) => e.type === 'HATCH').map((e) => [Math.min(...e.target.points.map((p) => p.x)), hatchTransp(e), 'alpha' in e])`);
+        assert.deepEqual(got.sort((a, b) => a[0] - b[0]), [[0, 90, true], [10, 0, true], [20, 50, false], [30, 60, true], [50, 70, true]]);
+        app.eval('delete __db.__fillTr;');
+        assert.deepEqual(app.val(`convertDwgDatabaseToApp(__db).entities.filter((e) => 'alpha' in e).length`), 0, '読めなかったときは標準の濃さ');
+        assert.deepEqual(app.errors(), []);
+    });
+
     it('こわれた値（ファイルから）でも描ける', () => {
         app.eval(`entities[0].size = -5; entities[1].alpha = 'x'; entities[2].alpha = 9;`);
         assert.deepEqual(app.val('[pointSizeOf(entities[0]), hatchAlpha(entities[1]), hatchAlpha(entities[2])]'), [10, 0.5, 1]);
