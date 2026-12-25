@@ -28,6 +28,7 @@ const DISPLAY_PREF_DEFS = {
     confirmPos:    { label: '確定ボタンの位置', def: 'both', options: [['both', '下＋点の横', 'both'], ['bar', '下のバーだけ', 'bar']] }, // cad-line.js（線分の仮の点）
     outName:       { label: '書き出すときの名前', def: 'ask', options: [['ask', '聞く', 'ask'], ['no', '聞かない', 'no']] }, // cad-outname.js
     rclick:        { label: '右クリック（PC）', def: 'menu', options: [['menu', 'メニュー', 'menu'], ['quick', '作図中は終了', 'quick'], ['off', 'メニューなし', 'off']] }, // cad-ctxmenu.js（v5.64）
+    pcOps:         { label: 'PC の操作', def: 'acad', options: [['acad', 'AutoCAD 風', true], ['old', '今まで', false]] }, // cad-pc.js（v5.71）
     quickProps:    { label: '選んだときの内容', def: 'on', options: [['on', '出す', true], ['off', '出さない', false]] }, // cad-quickprops.js（v5.68）
     btnSize:       { label: 'ボタンの大きさ', def: 'm',   options: [['s', '小', 0.85], ['m', '中', 1], ['l', '大', 1.25], ['xl', '特大', 1.5]] },
     outdoor:       { label: '屋外モード',     def: 'off', options: [['off', '切', false], ['on', '入', true]] },

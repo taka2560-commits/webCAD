@@ -4,6 +4,7 @@
 //   図形を選んでいるとき: 移動・複写・回転・鏡像・尺度・削除・グループ化・類似選択・プロパティコピー・隠す・選択解除
 //     （選んでいない図形の上で右クリックすると、その図形を選んでから出す）
 //   コマンドの途中: 終える（Enter）・キャンセル・1点戻す・閉じて終える・スナップ（次の1点だけ）。Shift＋右クリックは、スナップだけ
+// 項目の (Y) などは、メニューを出したまま押すキー（v5.71）。日本語版 AutoCAD の右クリックと同じ字: 移動 M・複写 Y・回転 O・尺度変更 L・削除 E・類似選択 T・選択解除 A・繰り返し R
 // オプション「右クリック（PC）」: メニュー（初め）・作図中はすぐ終了（何もしていないときだけメニュー）・メニューなし（今までどおり）
 const CTX_RECENT_MAX = 5;
 const CTX_CMD_LABELS = {
@@ -55,9 +56,11 @@ function _ctxSelection() {
     return sel;
 }
 function _ctxCmdLabel(cmd) { return CTX_CMD_LABELS[cmd] ? `${CTX_CMD_LABELS[cmd]}（${cmd}）` : cmd; }
-function _ctxSnapItems() {
-    const list = (typeof SNAP_TYPES !== 'undefined' ? SNAP_TYPES : []).map((t) => ({ label: t.label, run: () => window.setSnapOverride(t.key) }));
-    if(typeof window.startMid2P === 'function') list.push({ label: '2点の中点', run: () => window.startMid2P() });
+// スナップのキー（AutoCAD の Shift＋右クリックと同じ字）
+const CTX_SNAP_KEYS = { end: 'E', mid: 'M', int: 'I', ext: 'X', cen: 'C', qua: 'Q', tan: 'G', perp: 'P', node: 'D', ins: 'S', near: 'R' };
+function _ctxSnapItems(keys) {
+    const list = (typeof SNAP_TYPES !== 'undefined' ? SNAP_TYPES : []).map((t) => ({ label: t.label, key: keys ? CTX_SNAP_KEYS[t.key] : '', run: () => window.setSnapOverride(t.key) }));
+    if(typeof window.startMid2P === 'function') list.push({ label: '2点の中点', key: keys ? 'T' : '', run: () => window.startMid2P() });
     return list;
 }
 // 今の様子に合ったメニューの中身。[{ label, hint, run, disabled, danger } | 'sep' | { head } | { grid: [{ label, run }] }]
@@ -65,60 +68,68 @@ function ctxMenuItems(opt) {
     const o = opt || {}, m = cmdState.mode, items = [];
     if(m !== 'IDLE') {
         if(!o.snapOnly) {
-            if(m === 'WAITING_LINE_P2') items.push({ label: '線分を終える', hint: 'Enter', run: () => { resetCommand(); addCommandLog('-> LINE終了'); } });
+            if(m === 'WAITING_LINE_P2') {
+                items.push({ label: '線分を終える', key: 'E', hint: 'Enter', run: () => { resetCommand(); addCommandLog('-> LINE終了'); } });
+                if((cmdState.lineIds || []).length >= 2 && pcOn()) items.push({ label: '閉じて終える', hint: 'C', run: () => processCommand('C') });
+            }
             else if(m === 'WAITING_PLINE_NEXT') {
-                items.push({ label: 'ポリラインを終える', hint: 'Enter', run: () => finishPline(false) });
+                items.push({ label: 'ポリラインを終える', key: 'E', hint: 'Enter', run: () => finishPline(false) });
                 if((cmdState.points || []).length >= 3) items.push({ label: '閉じて終える', hint: 'C', run: () => finishPline(true) });
             }
-            else if(m === 'WAITING_DIMCOGO_AREA') items.push({ label: 'ここまでの点で求積する', hint: 'Enter', run: () => processCommand('CANCEL') });
-            else if(m === 'WAITING_LAYOFF_TOUCH') items.push({ label: '☑ 確定（選んだ画層を非表示）', hint: 'Enter', run: () => layoffConfirm() });
+            else if(m === 'WAITING_DIMCOGO_AREA') items.push({ label: 'ここまでの点で求積する', key: 'E', hint: 'Enter', run: () => processCommand('CANCEL') });
+            else if(m === 'WAITING_LAYOFF_TOUCH') items.push({ label: '☑ 確定（選んだ画層を非表示）', key: 'E', hint: 'Enter', run: () => layoffConfirm() });
+            else if(pcEnterEnds(m)) items.push({ label: '終える', key: 'E', hint: 'Enter', run: () => { resetCommand(); addCommandLog('-> 終了'); } });
             if(['WAITING_LINE_P2', 'WAITING_PLINE_NEXT', 'WAITING_DIMCOGO_AREA'].includes(m) || (typeof _alignPicking === 'function' && _alignPicking()))
-                items.push({ label: '1点戻す', hint: 'Ctrl+Z', run: () => { if(typeof lineUndoStep === 'function') lineUndoStep(); render(); } });
-            items.push({ label: 'キャンセル', hint: 'Esc', run: () => { addCommandLog('* キャンセル *'); processCommand('CANCEL'); } });
+                items.push({ label: '1点戻す', key: 'U', hint: 'Ctrl+Z', run: () => { if(typeof lineUndoStep === 'function') lineUndoStep(); render(); } });
+            items.push({ label: 'キャンセル', key: 'C', hint: 'Esc', run: () => { addCommandLog('* キャンセル *'); processCommand('CANCEL'); } });
             items.push('sep');
         }
         items.push({ head: 'スナップ（次の1点だけ）' });
-        items.push({ grid: _ctxSnapItems() });
-        if(!o.snapOnly) { items.push('sep'); items.push({ label: '全体表示', run: () => zoomExtents() }); }
+        items.push({ grid: _ctxSnapItems(!!o.snapOnly) });
+        if(!o.snapOnly) { items.push('sep'); items.push({ label: '全体表示', key: 'Z', run: () => zoomExtents() }); }
         return items;
     }
     const sel = _ctxSelection();
     if(sel.length) {
-        const cmdItem = (label, cmd, hint, danger) => ({ label, hint: hint || cmd, danger: !!danger, run: () => issueCommand(cmd) });
+        const cmdItem = (label, cmd, hint, key, danger) => ({ label, key, hint: hint || cmd, danger: !!danger, run: () => issueCommand(cmd) });
         items.push({ head: `${sel.length}個を選択中` });
-        items.push(cmdItem('移動', 'MOVE', 'M'), cmdItem('複写', 'COPY', 'CO'), cmdItem('回転', 'ROTATE', 'RO'), cmdItem('鏡像', 'MIRROR', 'MI'), cmdItem('尺度変更', 'SCALE', 'SC'), cmdItem('配列', 'ARRAY', 'AR'));
+        const again = _ctx.recent[0];
+        if(again) items.push({ label: `繰り返し: ${_ctxCmdLabel(again)}`, key: 'R', run: () => issueCommand(again) }, 'sep');
+        items.push(cmdItem('移動', 'MOVE', 'M', 'M'), cmdItem('複写', 'COPY', 'CO', 'Y'), cmdItem('回転', 'ROTATE', 'RO', 'O'), cmdItem('尺度変更', 'SCALE', 'SC', 'L'), cmdItem('鏡像', 'MIRROR', 'MI'), cmdItem('配列', 'ARRAY', 'AR'));
+        if(pcOn()) items.push({ label: 'クリップボードにコピー', hint: 'Ctrl+C', run: () => pcClipCopy(false) });
         items.push('sep');
         const grouped = sel.some((i) => entities[i] && entities[i].gid);
-        items.push({ label: grouped && sel.every((i) => entities[i] && entities[i].gid) ? 'グループ解除' : 'グループ化', run: () => window.toggleGroupOfSelection(), disabled: sel.length < 2 && !grouped });
-        items.push({ label: '一括変更（色・画層・線種…）', hint: 'CH', run: () => window.showBulkPanel() });
+        items.push({ label: grouped && sel.every((i) => entities[i] && entities[i].gid) ? 'グループ解除' : 'グループ化', key: 'G', run: () => window.toggleGroupOfSelection(), disabled: sel.length < 2 && !grouped });
+        items.push({ label: '一括変更（色・画層・線種…）', key: 'S', hint: 'CH', run: () => window.showBulkPanel() });
         items.push({ label: '似た図形をぜんぶ一括変更…', run: () => window.showBulkPanel(true) });
-        items.push({ label: '類似選択（同じ種類・画層）', hint: 'SS', run: () => window.selectSimilar() });
+        items.push({ label: '類似選択（同じ種類・画層）', key: 'T', hint: 'SS', run: () => window.selectSimilar() });
         items.push({ label: 'プロパティコピー', hint: 'MA', run: () => issueCommand('MATCHPROP'), disabled: sel.length !== 1 });
-        items.push({ label: '隠す', run: () => window.hideSelectedEntities() });
-        items.push({ label: 'これだけ表示', run: () => window.bulkIsolate() });
-        items.push({ label: '選択へズーム', run: () => window.zoomToSelection() });
+        items.push({ label: '隠す', key: 'H', run: () => window.hideSelectedEntities() });
+        items.push({ label: 'これだけ表示', key: 'I', run: () => window.bulkIsolate() });
+        items.push({ label: '選択へズーム', key: 'Z', run: () => window.zoomToSelection() });
         items.push('sep');
-        items.push(cmdItem('削除', 'ERASE', 'Del', true));
-        items.push({ label: '選択解除', hint: 'Esc', run: () => { clearSelection(); if(typeof updateSelectionBar === 'function') updateSelectionBar(); render(); } });
+        items.push(cmdItem('削除', 'ERASE', 'Del', 'E', true));
+        items.push({ label: '選択解除', key: 'A', hint: 'Esc', run: () => { clearSelection(); if(typeof updateSelectionBar === 'function') updateSelectionBar(); render(); } });
         return items;
     }
     const last = _ctx.recent[0];
-    items.push({ label: last ? `繰り返し: ${_ctxCmdLabel(last)}` : '繰り返し（まだコマンドを使っていません）', disabled: !last, run: () => issueCommand(last) });
+    items.push({ label: last ? `繰り返し: ${_ctxCmdLabel(last)}` : '繰り返し（まだコマンドを使っていません）', key: 'R', disabled: !last, run: () => issueCommand(last) });
     if(_ctx.recent.length > 1) {
         items.push({ head: '最近のコマンド' });
         _ctx.recent.slice(1).forEach((c) => items.push({ label: _ctxCmdLabel(c), run: () => issueCommand(c) }));
     }
     items.push('sep');
-    items.push({ label: '元に戻す', hint: 'Ctrl+Z', run: () => undo(), disabled: typeof undoStack !== 'undefined' && !undoStack.length });
+    if(_pc.clip && pcOn()) items.push({ label: '貼り付け', key: 'P', hint: 'Ctrl+V', run: () => pcPasteStart() }, { label: '元の座標に貼り付け', key: 'D', run: () => pcPasteOriginal() }, 'sep');
+    items.push({ label: '元に戻す', key: 'U', hint: 'Ctrl+Z', run: () => undo(), disabled: typeof undoStack !== 'undefined' && !undoStack.length });
     items.push({ label: 'やり直し', hint: 'Ctrl+Y', run: () => redo(), disabled: typeof redoStack !== 'undefined' && !redoStack.length });
     items.push('sep');
     if(_bulkIsoCount()) items.push({ label: '「これだけ表示」を戻す', run: () => window.bulkUnisolate() });
-    items.push({ label: '全体表示', run: () => zoomExtents() });
-    items.push({ label: 'クイック選択…', hint: 'QS', run: () => issueCommand('QSELECT') });
-    items.push({ label: '文字の検索・置換…', hint: 'FIND', run: () => issueCommand('FIND') });
+    items.push({ label: '全体表示', key: 'Z', run: () => zoomExtents() });
+    items.push({ label: 'クイック選択…', key: 'Q', hint: 'QS', run: () => issueCommand('QSELECT') });
+    items.push({ label: '文字の検索・置換…', key: 'F', hint: 'FIND', run: () => issueCommand('FIND') });
     items.push({ label: 'ストレッチ', hint: 'S', run: () => issueCommand('STRETCH') });
     items.push('sep');
-    items.push({ label: 'オプション…', run: () => showOptionsPanel() });
+    items.push({ label: 'オプション…', key: 'O', run: () => showOptionsPanel() });
     return items;
 }
 
@@ -142,8 +153,12 @@ function _ctxEnsureEl() {
     el.setAttribute('role', 'menu'); el.setAttribute('aria-label', '右クリックメニュー'); el.tabIndex = -1;
     el.addEventListener('click', (ev) => { const b = ev.target.closest('[data-ctx]'); if(b) _ctxRun(Number(b.dataset.ctx)); });
     el.addEventListener('contextmenu', (ev) => ev.preventDefault());
-    el.addEventListener('keydown', (ev) => {
+    const onKey = (ev) => {
         const btns = [...el.querySelectorAll('button[data-ctx]:not(:disabled)')], cur = btns.indexOf(document.activeElement);
+        // 項目のキー（移動 M・複写 Y など）。日本語入力のままでも、押したキーの場所で見る
+        const letter = ev.ctrlKey || ev.altKey || ev.metaKey ? '' : /^[a-z]$/i.test(ev.key || '') ? ev.key.toUpperCase() : /^Key[A-Z]$/.test(ev.code || '') ? ev.code.slice(3) : '';
+        const hit = letter ? _ctx.items.findIndex((it) => it.key === letter && !it.disabled) : -1;
+        if(hit >= 0) { ev.preventDefault(); ev.stopPropagation(); if(!ev.repeat) _ctxRun(hit); return; }
         const go = (k) => { if(btns.length) btns[(k + btns.length) % btns.length].focus(); };
         if(ev.key === 'Escape') { ctxMenuClose(); }
         else if(ev.key === 'ArrowDown') go(cur + 1);
@@ -153,7 +168,14 @@ function _ctxEnsureEl() {
         else if(ev.key === 'Tab') { ctxMenuClose(); return; }
         else { if(ev.key && ev.key.length === 1 && ev.key !== ' ') ctxMenuClose(); return; } // Enter・スペースは、ボタンの既定の動き（押す）に任せる。文字を打ったら閉じる（コマンド欄へ）
         ev.preventDefault(); ev.stopPropagation();
-    });
+    };
+    el.addEventListener('keydown', onKey);
+    // メニューの見出しを押したときなど、フォーカスがメニューの外にあっても、キーはメニューが受ける（v5.71）
+    document.addEventListener('keydown', (ev) => {
+        if(!ctxMenuIsOpen() || el.contains(ev.target)) return;
+        if(ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); el.focus({ preventScroll: true }); return; }
+        onKey(ev);
+    }, true);
     document.body.appendChild(el);
     // メニューの外を押した・回した・画面が変わったら閉じる
     document.addEventListener('mousedown', (ev) => { if(ctxMenuIsOpen() && !el.contains(ev.target)) ctxMenuClose(); }, true);
@@ -178,7 +200,7 @@ function ctxMenuOpen(x, y, opt) {
         }
     }
     const items = ctxMenuItems(o), el = _ctxEnsureEl(), flat = [];
-    const btn = (it, cls) => { flat.push(it); return `<button type="button" role="menuitem" class="${cls}${it.danger ? ' danger' : ''}" data-ctx="${flat.length - 1}" ${it.disabled ? 'disabled' : ''}><span class="ctx-label">${escapeHtml(it.label)}</span>${it.hint ? `<span class="ctx-hint">${escapeHtml(it.hint)}</span>` : ''}</button>`; };
+    const btn = (it, cls) => { flat.push(it); return `<button type="button" role="menuitem" class="${cls}${it.danger ? ' danger' : ''}" data-ctx="${flat.length - 1}" ${it.disabled ? 'disabled' : ''} ${it.key ? `aria-keyshortcuts="${it.key}"` : ''}><span class="ctx-label">${escapeHtml(it.label)}${it.key ? `<span class="ctx-key">(<u>${it.key}</u>)</span>` : ''}</span>${it.hint ? `<span class="ctx-hint">${escapeHtml(it.hint)}</span>` : ''}</button>`; };
     el.innerHTML = items.map((it) => {
         if(it === 'sep') return '<div class="ctx-sep" role="separator"></div>';
         if(it.head) return `<div class="ctx-head">${escapeHtml(it.head)}</div>`;

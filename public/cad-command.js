@@ -35,7 +35,9 @@ function getInputPoint() {
 // 入力のあとは「次の1点だけ」のスナップ指定を解除する
 function handlePointInput(wcs, fromMouse = false) {
     if(snapInputIntercept(wcs)) return;
+    const before = cmdState.mode;
     _handlePointInputCore(wcs, fromMouse);
+    if(typeof pcAfterPoint === 'function') pcAfterPoint(before, fromMouse); // PC のマウスなら、円・文字はクリックで決める（cad-pc.js）
     afterSnapPointInput(wcs);
     cmdState.dimTapped = false; // 点が入ったら、点の横の ☑確定 は次に指を離すまで出さない（cad-line.js）
     if(typeof lineFloatUpdate === 'function') lineFloatUpdate();
@@ -246,7 +248,7 @@ function _handlePointInputCore(wcs, fromMouse) {
             cmdState.highlightIdx = -1; resetCommand(); return;
         }
         cmdState.rotateBase = {x:wcs.x, y:wcs.y};
-        cmdState.mode = 'WAITING_ROTATE_REF1'; setPrompt('回転: 参照角度の始点となる参照点を選択');
+        cmdState.mode = 'WAITING_ROTATE_REF1'; setPrompt(typeof pcOn === 'function' && pcOn() ? '回転: 角度を打って Enter（左回り＋）、または参照角度の始点' : '回転: 参照角度の始点となる参照点を選択');
         addCommandLog(`-> 基点: ${coordLogText(wcs)}。参照始点を指定`);
         render(); return;
     }
@@ -696,7 +698,9 @@ function processCommand(cmdText) {
             addCommandLog(`-> 円作成 半径: ${lengthText(val)}`); resetCommand(); return;
         }
         if(cmdState.mode==='WAITING_OFFSET_DIST') {
+            if(!(Math.abs(val) > 0)) { _cmdInputError('距離は 0 より大きい数を入れてください'); return false; }
             cmdState.offsetDist = Math.abs(val);
+            lastParams.offset = String(cmdState.offsetDist); saveLastParams(); hidePropertyPanel(); // 設定のパネルが図面の上に残って、側のクリックを受けないように（v5.71）
             cmdState.mode = 'WAITING_OFFSET_SELECT'; setPrompt('オフセット対象:');
             addCommandLog(`-> 距離 ${lengthText(cmdState.offsetDist)} に設定。対象を選択`); return;
         }

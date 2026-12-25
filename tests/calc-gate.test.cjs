@@ -1424,6 +1424,7 @@ describe('計算ゲート（独立した答えとの照合）', () => {
         'compareMatch', 'compareMm', 'cogoTsubo', 'cogoHectare', 'cogoAreaUnitText',
         'entityLength', 'entityAreaRaw', 'arcSpan', 'lineAzimuth',
         'arcSegCount', 'expandBulgeVertices', 'arcExtremePoints', 'calcBBox',
+        'pcPolarDelta', 'pcPointToward', 'pcSegHitsRect',
     ];
     const EXEMPT = {
         cogoAreaCsv: '求積表の CSV の文字（値は cogoAreaTable・cogoAreaFooter で照合済み。cogo.test.cjs で書式を確認）',
@@ -1433,8 +1434,33 @@ describe('計算ゲート（独立した答えとの照合）', () => {
         compareCsv: '比べた表の CSV の文字（値は compareMatch で照合済み。compare.test.cjs で書式を確認）',
         comparePdfDoc: '比べた表の PDF（値は compareMatch で照合済み。compare.test.cjs で確認）',
     };
-    const FILES = ['cad-quickprops.js', 'cad-cogo.js', 'cad-helmert.js', 'cad-helmert-rev.js', 'cad-circle.js', 'cad-geom.js', 'cad-survey.js', 'cad-editgeom.js', 'cad-sdr.js', 'cad-stake.js', 'cad-view.js', 'cad-station.js', 'cad-compare.js'];
-    const NAME_RE = /^(entity(Length|Area)|arcSpan|lineAzimuth|cogo(Inverse|Polar|Az|Intersect|Area|LandArea|SelfIntersects|Tsubo|Hectare)|station(Path|Length|Project|Point|Format|Parse|Peg)|compare(Match|Mm|Parse|Csv|Pdf)|helm(Solve|Apply|PointSigma|LeaveOneOut|IsExtrapolated|Reverse)|circle(From|TanTan)|circumcenter|intersect|distPointToSeg|polygonArea|latLonTo|jprcsTo|surveyToWcs|wcsToSurvey|ucsToWcs|wcsToUcs|edit(Xform|Rotate|Scale|Mirror|Move)|sdr.*(Coord|Calc|Compute|Reduce)|_?stake.*(Ts|Station|Calc))/;
+    const FILES = ['cad-pc.js', 'cad-quickprops.js', 'cad-cogo.js', 'cad-helmert.js', 'cad-helmert-rev.js', 'cad-circle.js', 'cad-geom.js', 'cad-survey.js', 'cad-editgeom.js', 'cad-sdr.js', 'cad-stake.js', 'cad-view.js', 'cad-station.js', 'cad-compare.js'];
+    const NAME_RE = /^(pc(Polar|Point|Seg)|entity(Length|Area)|arcSpan|lineAzimuth|cogo(Inverse|Polar|Az|Intersect|Area|LandArea|SelfIntersects|Tsubo|Hectare)|station(Path|Length|Project|Point|Format|Parse|Peg)|compare(Match|Mm|Parse|Csv|Pdf)|helm(Solve|Apply|PointSigma|LeaveOneOut|IsExtrapolated|Reverse)|circle(From|TanTan)|circumcenter|intersect|distPointToSeg|polygonArea|latLonTo|jprcsTo|surveyToWcs|wcsToSurvey|ucsToWcs|wcsToUcs|edit(Xform|Rotate|Scale|Mirror|Move)|sdr.*(Coord|Calc|Compute|Reduce)|_?stake.*(Ts|Station|Calc))/;
+    it('PC の入力（@長さ<角度・向き＋長さ・交差選択の四角と線）を、別の式で照合', () => {
+        const R = O.rng(5710), T = [];
+        for(let i = 0; i < 400; i++) T.push([R.u(-5000, 5000), i % 4 ? R.u(-720, 720) : 45 * R.int(-16, 16), R.u(-1e6, 1e6), R.u(-1e6, 1e6), R.u(-50, 50), R.u(-50, 50)]);
+        const got = app.val(`${JSON.stringify(T)}.map(([l, a, x, y, dx, dy]) => [pcPolarDelta(l, a), pcPointToward({ x, y }, { x: x + dx, y: y + dy }, l)])`);
+        T.forEach(([l, a, x, y, dx, dy], i) => {
+            // 角度: 1° ずつの回転を重ねず、複素数の指数（cos・sin を半角の公式で）から
+            const h = a * Math.PI / 360, t = Math.tan(h), big = !isFinite(t) || Math.abs(t) > 1e9, c = big ? -1 : (1 - t * t) / (1 + t * t), s = big ? 0 : 2 * t / (1 + t * t);
+            assert.ok(Math.hypot(got[i][0].dx - l * c, got[i][0].dy - l * s) < 1e-8, `@${l}<${a}`);
+            if(a % 90 === 0) assert.ok(got[i][0].dx === 0 || got[i][0].dy === 0, `直角はぴったり ${a}`);
+            // 向き＋長さ: 基点からの距離が |長さ| で、向きの線の上（外積 0）・符号どおりの側
+            const p = got[i][1], ux = p.x - x, uy = p.y - y, d = Math.hypot(dx, dy);
+            assert.ok(Math.abs(Math.hypot(ux, uy) - Math.abs(l)) < 1e-6 && Math.abs((ux * dy - uy * dx) / d) < 1e-6 && Math.sign(ux * dx + uy * dy) === Math.sign(l), `向き＋長さ ${i}`);
+        });
+        assert.equal(app.val('pcPointToward({ x: 1, y: 2 }, { x: 1, y: 2 }, 5)'), null);
+        // 線と四角: 整数の座標で、端が中にあるか・四角の4辺と交わるか（向きの符号だけで判定。丸めなし）
+        const U = [], B = { x0: 3, y0: 2, x1: 9, y1: 7 };
+        for(let i = 0; i < 3000; i++) U.push([R.int(-3, 15), R.int(-3, 12), R.int(-3, 15), R.int(-3, 12)]);
+        const hit = app.val(`${JSON.stringify(U)}.map((q) => pcSegHitsRect(...q, ${JSON.stringify(B)}))`);
+        const inB = (x, y) => x >= B.x0 && x <= B.x1 && y >= B.y0 && y <= B.y1, or = (a, b, c, d, e, f) => Math.sign((c - a) * (f - b) - (d - b) * (e - a));
+        const on = (a, b, c, d, e, f) => e >= Math.min(a, c) && e <= Math.max(a, c) && f >= Math.min(b, d) && f <= Math.max(b, d);
+        const cross = (a, b, c, d, e, f, g, h) => { const p = or(a, b, c, d, e, f), q = or(a, b, c, d, g, h), r = or(e, f, g, h, a, b), s = or(e, f, g, h, c, d);
+            return (p !== q && r !== s) || (p === 0 && on(a, b, c, d, e, f)) || (q === 0 && on(a, b, c, d, g, h)) || (r === 0 && on(e, f, g, h, a, b)) || (s === 0 && on(e, f, g, h, c, d)); };
+        const E = [[3, 2, 9, 2], [9, 2, 9, 7], [9, 7, 3, 7], [3, 7, 3, 2]];
+        U.forEach((q, i) => assert.equal(hit[i], inB(q[0], q[1]) || inB(q[2], q[3]) || E.some((e) => cross(...q, ...e)), JSON.stringify(q)));
+    });
     it('登録の点検: 計算の関数はすべて照合しているか（照合しないものは理由つきで EXEMPT）', () => {
         const found = [];
         FILES.forEach((f) => {

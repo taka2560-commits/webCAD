@@ -773,6 +773,10 @@
         .ctx-menu[hidden] { display:none; }
         .ctx-item { display:flex; align-items:center; gap:16px; width:100%; min-height:28px; padding:4px 10px; background:none; border:0; border-radius:5px; color:inherit; font:inherit; text-align:left; cursor:default; }
         .ctx-item .ctx-label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .ctx-key { margin-left:2px; color:var(--mute); }
+        .ctx-key u { text-underline-offset:2px; }
+        .pc-text-edit { position:fixed; z-index:1000004; box-sizing:border-box; padding:4px 8px; background:rgb(var(--float-rgb)); color:var(--text-1, #fff); border:1px solid var(--brand); border-radius:6px; font:15px/1.4 sans-serif; resize:both; }
+        body.pc-drop::after { content:'ここに落とすと開きます'; position:fixed; inset:8px; z-index:1000006; display:flex; align-items:center; justify-content:center; border:2px dashed var(--brand); border-radius:12px; background:rgba(0,0,0,0.45); color:#fff; font-size:20px; pointer-events:none; }
         .ctx-hint { flex:0 0 auto; font-size:11px; color:var(--mute); font-variant-numeric:tabular-nums; }
         .ctx-item.danger { color:var(--warn); }
         .ctx-item:disabled, .ctx-chip:disabled { color:var(--mute); opacity:0.6; }
@@ -1642,6 +1646,7 @@
     <script src="cad-bulk.js"></script>
     <script src="cad-quickprops.js"></script>
     <script src="cad-ctxmenu.js"></script>
+    <script src="cad-pc.js"></script>
     <script src="cad-subview.js"></script>
     <script src="cad-helmert.js"></script>
     <script src="cad-helmert-rev.js"></script>

@@ -260,6 +260,7 @@ function _drawLoupeAt(lx, ly, box) {
 function drawSelectionRect() {
     if(!touchState.isSelecting && !mouse.isSelecting) return;
     const isTouch = touchState.isSelecting;
+    if(!isTouch && typeof pcWindowAnchor === 'function') pcWindowAnchor(); // 2回クリックの窓の始めの角（cad-pc.js）
     const sx = isTouch ? touchState.selStartX : mouse.selStartX;
     const sy = isTouch ? touchState.selStartY : mouse.selStartY;
     const ex = mouse.screenX, ey = mouse.screenY;

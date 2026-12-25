@@ -29,7 +29,7 @@ function setupEventListeners() {
         }
         const hlBefore = cmdState.highlightIdx;
         // コマンドモード中のみスナップ計算（IDLE時は軽量化のためスキップ。座標読取モードでは座標を読むため常に計算）
-        const isSelectMode = ['WAITING_ERASE_SELECT','WAITING_MOVE_SELECT','WAITING_COPY_SELECT','WAITING_OFFSET_SELECT','WAITING_OFFSET_SIDE'].includes(cmdState.mode) || _isEditPick(cmdState.mode);
+        const isSelectMode = ['WAITING_PC_SELECT','WAITING_PC_ZOOM','WAITING_ERASE_SELECT','WAITING_MOVE_SELECT','WAITING_COPY_SELECT','WAITING_OFFSET_SELECT','WAITING_OFFSET_SIDE'].includes(cmdState.mode) || _isEditPick(cmdState.mode);
         const isFullscreenMouse = document.body.classList.contains('fullscreen-mode');
         if((cmdState.mode !== 'IDLE' || isFullscreenMouse) && !isSelectMode && !mouse.isSelecting) {
             snapResult = findSnap(mouse.screenX, mouse.screenY, mouse.wcsX, mouse.wcsY);
@@ -44,6 +44,7 @@ function setupEventListeners() {
     });
     canvas.addEventListener('mousedown', (e) => {
         if(Date.now() - lastTouchTime < 500) return; // タッチイベントに起因する疑似マウスイベントを無視
+        if(!layoutActive() && typeof pcMouseDownOther === 'function' && pcMouseDownOther(e)) return; // PC（AutoCAD 風）: 中ボタンのダブルクリックで全体・選ぶ途中の右クリック（cad-pc.js）
         if(e.button===1){mouse.isPanning=true;e.preventDefault();return;} // Middle click for panning
         if(layoutActive()) { if(e.button===0) mouse.isPanning = true; e.preventDefault(); return; } // レイアウトは見るだけ: 左ボタンでも画面を動かす
         if(e.button===0) {
@@ -59,6 +60,7 @@ function setupEventListeners() {
                 updateMousePos(e);
                 snapResult = cmdState.mode !== 'IDLE' ? findSnap(mouse.screenX, mouse.screenY, mouse.wcsX, mouse.wcsY) : null;
             }
+            if(typeof pcMouseDownLeft === 'function' && pcMouseDownLeft(e)) return; // PC（AutoCAD 風）: クリックで足す・2回クリックの窓（cad-pc.js）
             if (cmdState.mode === 'WAITING_TRIM' || cmdState.mode === 'WAITING_EXTEND') {
                 mouse.isTrimming = true;
                 cmdState.trimPath = [{x: mouse.wcsX, y: mouse.wcsY}];
@@ -115,14 +117,17 @@ function setupEventListeners() {
     });
     window.addEventListener('mouseup',(e)=>{
         if(e.button===1 || (e.button===0 && mouse.isPanning)){ mouse.isPanning=false; render(); }
+        if(typeof pcMouseUp === 'function' && pcMouseUp(e)) return; // 2回クリックの窓（cad-pc.js）
         // グリップを押したまま動かして離した: 離した所へ動かす（動かさずに離したときは、つかんだまま次のクリックを待つ）
         if(e.button===0 && mouse.gripGrab) {
             const g = mouse.gripGrab; mouse.gripGrab = null;
             if(cmdState.mode === 'WAITING_GRIP_DEST' && Math.hypot(mouse.screenX - g.x, mouse.screenY - g.y) > DRAG_THRESHOLD) handlePointInput(getInputPoint(), true);
         }
         if(e.button===0 && mouse.isTrimming) {
-            if(cmdState.mode === 'WAITING_EXTEND') executeExtend(cmdState.trimPath);
+            // PC（AutoCAD 風）では、Shift を押しながらでトリムと延長が入れ替わる
+            if((cmdState.mode === 'WAITING_EXTEND') !== (!!e.shiftKey && typeof pcOn === 'function' && pcOn())) executeExtend(cmdState.trimPath);
             else executeTrim(cmdState.trimPath);
+            if(typeof _pc !== 'undefined') _pc.trimFresh = false;
             mouse.isTrimming = false;
             cmdState.trimPath = [];
             render();
@@ -135,6 +140,7 @@ function setupEventListeners() {
     });
     canvas.addEventListener('contextmenu',(e)=>{
         e.preventDefault();
+        if(typeof pcEatContext === 'function' && pcEatContext()) return; // 右ボタンで済ませた（cad-pc.js）
         if(typeof ctxMenuOpenFromEvent === 'function' && ctxMenuOpenFromEvent(e)) return; // PC の右クリックメニュー（cad-ctxmenu.js）
         if(cmdState.mode==='WAITING_LINE_P2'){resetCommand();addCommandLog('-> LINE終了');}
         else if(cmdState.mode==='WAITING_PLINE_NEXT'){finishPline(false);}
@@ -219,6 +225,7 @@ function setupEventListeners() {
         render();
     }
 
+    window._cadPerformSelection = performSelection; window._entityScreenBBox = getEntityScreenBBox; // cad-pc.js から使う
     // エンティティのスクリーン座標バウンディングボックスを取得
     function getEntityScreenBBox(e) {
         let pts = [];
@@ -556,6 +563,7 @@ function setupEventListeners() {
         return !!pp && pp.style.display === 'flex' && !pp.classList.contains('win-min') && typeof panelCoversDrawing === 'function' && panelCoversDrawing();
     };
     commandInput.addEventListener('keydown',(e)=>{
+        if(typeof pcCommandKey === 'function' && pcCommandKey(e)) return; // PC（AutoCAD 風）: スペースで決定・空の Enter で繰り返し・↑↓（cad-pc.js）
         // 欄が空のときの Ctrl+Z / Ctrl+Y: ポリラインの最後の点を取り消す・戻す（v5.58.4。座標を打って入れた点は、フォーカスが欄に残るので）
         if((e.ctrlKey || e.metaKey) && !e.altKey && commandInput.value === '') {
             const kk = (e.key || '').toLowerCase();
@@ -570,6 +578,7 @@ function setupEventListeners() {
         const t = e.target;
         if(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return; // 入力欄の中（文字の取り消しなど）
         if(typeof cadDialogOpen === 'function' && cadDialogOpen()) return; // 確認画面を出しているあいだ（Esc は確認画面を閉じる）
+        if(typeof pcKey === 'function' && pcKey(e, _typeToCommandBlocked)) return; // PC（AutoCAD 風）: Enter・スペース・Delete・Ctrl+A/C/X/V（cad-pc.js）
         const k = (e.key || '').toLowerCase();
         const stepUndo = () => (typeof plineUndoStep === 'function' && plineUndoStep()) || (typeof alignUndoStep === 'function' && alignUndoStep()) || (typeof cogoAreaUndoStep === 'function' && cogoAreaUndoStep());   // 張り合わせの途中は、張り合わせ点を1つ戻す（v5.59.3）
         const stepRedo = () => (typeof plineRedoStep === 'function' && plineRedoStep()) || (typeof alignRedoStep === 'function' && alignRedoStep()) || (typeof cogoAreaRedoStep === 'function' && cogoAreaRedoStep()); // 求積の点を順番に指定している途中は、最後の点（v5.62）

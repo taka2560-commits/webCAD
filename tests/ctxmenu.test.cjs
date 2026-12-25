@@ -11,8 +11,8 @@ describe('右クリックメニュー（PC）', () => {
         app = await loadApp();
         app.eval(`window.__fire = (type, init) => canvas.dispatchEvent(new MouseEvent(type, Object.assign({ bubbles: true, cancelable: true, clientX: 300, clientY: 200, button: 2 }, init)));
             window.__rclick = (init) => { __fire('mousedown', init); __fire('contextmenu', init); };
-            window.__menu = () => { const el = document.getElementById('ctx-menu'); return el && !el.hidden ? [...el.querySelectorAll('.ctx-item, .ctx-head, .ctx-chip')].map(b => b.textContent.trim()) : null; };
-            window.__pick = (label) => { const b = [...document.querySelectorAll('#ctx-menu button')].find(q => q.querySelector('.ctx-label') ? q.querySelector('.ctx-label').textContent === label : q.textContent.trim() === label); if(!b) throw new Error('メニューに無い: ' + label); b.click(); };
+            window.__menu = () => { const el = document.getElementById('ctx-menu'); return el && !el.hidden ? [...el.querySelectorAll('.ctx-item, .ctx-head, .ctx-chip')].map(b => b.textContent.trim().replace(/[(][A-Z][)]/, '')) : null; };
+            window.__pick = (label) => { const b = [...document.querySelectorAll('#ctx-menu button')].find(q => q.querySelector('.ctx-label') ? q.querySelector('.ctx-label').textContent.replace(/[(][A-Z][)]$/, '') === label : q.textContent.trim() === label); if(!b) throw new Error('メニューに無い: ' + label); b.click(); };
             window.__at = (x, y) => { mouse.wcsX = x; mouse.wcsY = y; const s = wcsToScreen(x, y); mouse.screenX = s.x; mouse.screenY = s.y; snapResult = null; };`);
     });
     after(() => app.close());
