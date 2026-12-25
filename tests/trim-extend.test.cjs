@@ -210,6 +210,48 @@ describe('トリム・延長', () => {
             assert.ok(hasLine(lines(), 0, 0, 50, 0));
         });
 
+        const ext = (x, y) => app.eval(`executeExtend([{ x: ${x}, y: ${y} }])`);
+        it('ポリラインは、押した側の端の辺がまっすぐ伸びる（始点側・終点側・自分のほかの辺まで）（v5.73。以前は線分だけ）', () => {
+            setup([{ type: 'PLINE', layer: 0, color: '#ff0000', closed: false, points: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 50 }] }, vbar(-40), { type: 'LINE', layer: 0, x1: 0, y1: 90, x2: 100, y2: 90 }]);
+            ext(50, 45); ext(5, 0);
+            const p = app.val('entities[0]');
+            assert.deepEqual([p.color, p.points.map((q) => [q.x, q.y])], ['#ff0000', [[-40, 0], [50, 0], [50, 90]]]);
+            app.eval('entities.length = 0');
+            setup([{ type: 'PLINE', layer: 0, closed: false, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 50, y: 100 }, { x: 50, y: 40 }] }]);
+            ext(50, 45);
+            assert.deepEqual(app.val('entities[0].points[4]'), { x: 50, y: 0 });
+        });
+
+        it('円弧は、押した側の端が同じ円に沿って伸びる（右回り・左回り）。中心と半径は変わらない', () => {
+            for(const ccw of [true, false]) {
+                app.eval('entities.length = 0');
+                setup([{ type: 'ARC', layer: 0, cx: 0, cy: 0, radius: 100, startAngle: ccw ? 0 : Math.PI / 2, endAngle: ccw ? Math.PI / 2 : 0, counterclockwise: ccw }, { type: 'LINE', layer: 0, x1: -200, y1: 0, x2: -50, y2: 0 }, { type: 'LINE', layer: 0, x1: 0, y1: -200, x2: 0, y2: -50 }]);
+                ext(10, 99);
+                assert.ok(near(app.eval('arcSpan(entities[0])'), Math.PI), `左へ ${ccw}`);
+                ext(99, -5);
+                const a = app.val('entities[0]');
+                assert.ok(near(app.eval('arcSpan(entities[0])'), 1.5 * Math.PI) && a.radius === 100 && a.cx === 0 && a.counterclockwise === ccw, `下へ ${ccw}`);
+            }
+        });
+
+        it('円弧の両端を1回でなぞっても、行き違って短くならない（ぶつかる所が1つなら、片方だけ伸びる）', () => {
+            setup([{ type: 'ARC', layer: 0, cx: 0, cy: 0, radius: 100, startAngle: 0, endAngle: Math.PI, counterclockwise: true }, { type: 'LINE', layer: 0, x1: 0, y1: -200, x2: 0, y2: -50 }]);
+            app.eval('executeExtend([{ x: -120, y: 10 }, { x: 120, y: 10 }])');
+            assert.ok(near(app.eval('arcSpan(entities[0])'), 1.5 * Math.PI), String(app.eval('arcSpan(entities[0])')));
+        });
+
+        it('円・閉じた形・ぶつかる相手の無い線は、何も変わらず「元に戻す」も増えない。押しただけなら一番近い1本だけ', () => {
+            setup([{ type: 'CIRCLE', layer: 0, cx: 0, cy: 0, radius: 100 }, { type: 'LINE', layer: 0, x1: 300, y1: 0, x2: 400, y2: 0 }]);
+            ext(0, 100); ext(395, 0);
+            assert.deepEqual(app.val('[entities[1].x2, undoStack.length]'), [400, 0]);
+            app.eval('entities.length = 0');
+            setup([Object.assign({}, target), Object.assign({}, target, { y1: 8, y2: 8 }), vbar(200)]);
+            ext(95, 1);
+            assert.deepEqual(app.val('entities.map(e => e.x2)'), [200, 100, 200]);
+            app.eval('undo(); executeExtend([{ x: 95, y: -30 }, { x: 95, y: 40 }])');
+            assert.deepEqual(app.val('entities.map(e => e.x2)'), [200, 200, 200], 'なぞったら、まとめて');
+        });
+
         it('延長は元に戻せる', () => {
             setup([{ type: 'LINE', layer: 0, x1: 0, y1: 0, x2: 50, y2: 0 }, vbar(80)]);
             extendAt(45, 0);

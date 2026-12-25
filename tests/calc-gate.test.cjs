@@ -1425,7 +1425,7 @@ describe('計算ゲート（独立した答えとの照合）', () => {
         'entityLength', 'entityAreaRaw', 'arcSpan', 'lineAzimuth',
         'arcSegCount', 'expandBulgeVertices', 'arcExtremePoints', 'calcBBox',
         'pcPolarDelta', 'pcPointToward', 'pcSegHitsRect',
-        'trimShape', 'trimParam', 'trimPointAt', 'trimCuts', 'trimKeepRanges', 'trimPieces',
+        'trimShape', 'trimParam', 'trimPointAt', 'trimCuts', 'trimKeepRanges', 'trimPieces', 'trimExtendTo',
     ];
     const EXEMPT = {
         cogoAreaCsv: '求積表の CSV の文字（値は cogoAreaTable・cogoAreaFooter で照合済み。cogo.test.cjs で書式を確認）',
@@ -1480,6 +1480,37 @@ describe('計算ゲート（独立した答えとの照合）', () => {
             for(let i = 3; i < N - 3; i += 7) { if(X.slice(i - 3, i + 3).some(Boolean) || pts[i][2] !== pts[i - 3][2] || pts[i][2] !== pts[i + 3][2]) continue; checked++; assert.equal(onPiece(pts[i][0], pts[i][1]), !gone[i], `${n} ${e.type} 点${i}: ${JSON.stringify({ e, others, at: pts[at] })}`); }
         });
         assert.ok(cut > 200 && checked > 30000 && Object.keys(seen).length === 7, JSON.stringify([cut, checked, seen]));
+        // 延長: 伸ばした先で最初にぶつかる点を、線どうし・線と円・円どうしの別の式（楕円は、内と外の入れ替わりを二分法）で求めて照合
+        const ext = [];
+        for(let n = 0; n < 480; n++) {
+            const c = n % 3 ? { x: 0, y: 0 } : { x: R.u(-50000, 50000), y: R.u(-150000, 150000) }, e = mk(['LINE', 'PLINE', 'ARC', 'ARCR'][n % 4], c, 25), others = [];
+            for(let i = R.int(0, 4); i > 0; i--) others.push(mk(R.pick(['LINE', 'PLINE', 'PLINEC', 'RECTANG', 'CIRCLE', 'ARC', 'ARCR', 'ELLIPSE']), c, 60));
+            ext.push({ e, others, end: R.int(0, 1) });
+        }
+        const gotE = app.val(`${JSON.stringify(ext)}.map(({ e, others, end }) => trimExtendTo(e, trimShape(e), end, others.concat([e])))`), tally = { hit: 0, none: 0 };
+        ext.forEach(({ e, others, end }, n) => {
+            const arc = e.type === 'ARC', own = arc ? [] : edges(e), S = []; // S: ぶつかる所の、端からの道のり
+            let at, max, put;
+            if(arc) {
+                const C = { x: e.cx, y: e.cy }, g = (e.counterclockwise === false ? -1 : 1) * (end ? 1 : -1), a0 = end ? e.endAngle : e.startAngle;
+                max = TAU - swp(e); at = (s) => [C.x + e.radius * Math.cos(a0 + g * s), C.y + e.radius * Math.sin(a0 + g * s)];
+                put = (p) => { const s = (((g * (Math.atan2(p.y - C.y, p.x - C.x) - a0)) % TAU) + TAU) % TAU; if(s < max) S.push(s); };
+                others.forEach((o) => { if(o.type === 'CIRCLE' || o.type === 'ARC') O.circlesMeet(C, e.radius, { x: o.cx, y: o.cy }, o.radius).filter((p) => onArc(o, p.x, p.y)).forEach(put); else if(o.type !== 'ELLIPSE') edges(o).forEach(([p, q]) => O.segCircle({ x: p[0], y: p[1] }, { x: q[0], y: q[1] }, C, e.radius).forEach(put)); });
+            } else {
+                const last = end ? own[own.length - 1] : own[0].slice().reverse(), z = last[1], l = Math.hypot(z[0] - last[0][0], z[1] - last[0][1]), v = [(z[0] - last[0][0]) / l, (z[1] - last[0][1]) / l], A = { x: z[0], y: z[1] }, B = { x: z[0] + 400 * v[0], y: z[1] + 400 * v[1] };
+                max = 400; at = (s) => [z[0] + s * v[0], z[1] + s * v[1]]; put = (p) => S.push(Math.hypot(p.x - z[0], p.y - z[1]));
+                const seg = ([p, q]) => { const m = O.segSeg(A, B, { x: p[0], y: p[1] }, { x: q[0], y: q[1] }); if(m && m.t >= 0 && m.t <= 1 && m.s >= 0 && m.s <= 1) put(m); };
+                (end ? own.slice(0, -1) : own.slice(1)).filter((_, i, L) => i !== (end ? L.length - 1 : 0)).forEach(seg); // となりの辺とは、端の点でしか出会わない
+                others.forEach((o) => { if(o.type === 'CIRCLE' || o.type === 'ARC') O.segCircle(A, B, { x: o.cx, y: o.cy }, o.radius).filter((p) => onArc(o, p.x, p.y)).forEach(put); else if(o.type !== 'ELLIPSE') edges(o).forEach(seg); });
+            }
+            others.filter((o) => o.type === 'ELLIPSE').forEach((o) => { const M = 4000, f = (s) => side(o, ...at(s)); for(let i = 0; i < M; i++) { let a = max * i / M, b = max * (i + 1) / M; if(f(a) * f(b) < 0) { for(let k = 0; k < 60; k++) { const m = (a + b) / 2; if(f(a) * f(m) <= 0) b = m; else a = m; } S.push(a); } } });
+            const first = S.length ? Math.min(...S) : null, p = gotE[n];
+            if(first === null) { tally.none++; assert.equal(p, null, `延長 ${n} ${e.type}: ぶつかる相手が無いはず`); return; }
+            tally.hit++;
+            const w = at(first);
+            assert.ok(p && Math.hypot(p.x - w[0], p.y - w[1]) < 1e-6, `延長 ${n} ${e.type}: ${JSON.stringify({ p, w, e, others, end })}`);
+        });
+        assert.ok(tally.hit > 150 && tally.none > 50, JSON.stringify(tally));
     });
     it('PC の入力（@長さ<角度・向き＋長さ・交差選択の四角と線）を、別の式で照合', () => {
         const R = O.rng(5710), T = [];

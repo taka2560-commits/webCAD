@@ -466,76 +466,7 @@ function _plineBarCleanup() {
     if(typeof fitPanelAboveActionbar === 'function') fitPanelAboveActionbar();
 }
 
-// なぞって延長する (EXTEND)。トリムは cad-trim.js
-function executeExtend(extendPath) {
-    if(!extendPath || extendPath.length === 0) return;
-    if(extendPath.length === 1) {
-        extendPath = [extendPath[0], {x: extendPath[0].x + 0.001, y: extendPath[0].y + 0.001}];
-    }
-
-    let extendedCount = 0;
-    const swipeSegs = [];
-    for(let i = 0; i < extendPath.length - 1; i++) {
-        swipeSegs.push({x1: extendPath[i].x, y1: extendPath[i].y, x2: extendPath[i+1].x, y2: extendPath[i+1].y});
-    }
-    const isVisible = (e) => (e.layer === undefined || !layers[e.layer] || layers[e.layer].visible) && !e.hidden;
-    const tolWcs = 20 / (view.scale || 1.0);
-
-    entities.forEach((e) => {
-        if(!isVisible(e) || e.type !== 'LINE') return; // LINE延長対応
-        let hitPt = null;
-        for(const seg of swipeSegs) {
-            const pt = intersectLineLine(seg.x1, seg.y1, seg.x2, seg.y2, e.x1, e.y1, e.x2, e.y2);
-            if(pt && isPointOnSegment(pt.x, pt.y, seg.x1, seg.y1, seg.x2, seg.y2) && isPointOnSegment(pt.x, pt.y, e.x1, e.y1, e.x2, e.y2)) {
-                hitPt = pt; break;
-            }
-            const d1 = distPointToSeg(seg.x1, seg.y1, e.x1, e.y1, e.x2, e.y2);
-            if(d1 <= tolWcs) { hitPt = {x: seg.x1, y: seg.y1}; break; }
-        }
-        if(!hitPt) return;
-
-        // hitPt が始点(p1)と終点(p2)のどちらに近いかで延長方向を決定
-        const dist1 = dist(hitPt.x, hitPt.y, e.x1, e.y1);
-        const dist2 = dist(hitPt.x, hitPt.y, e.x2, e.y2);
-        const isP1 = dist1 < dist2;
-        const targetPt = isP1 ? {x: e.x1, y: e.y1} : {x: e.x2, y: e.y2};
-        const len = dist(e.x1, e.y1, e.x2, e.y2);
-        if(len === 0) return;
-        const dir = isP1 ? -1 : 1; // 延長方向の係数
-        const ux = (e.x2 - e.x1) / len * dir, uy = (e.y2 - e.y1) / len * dir; // 延長方向の単位ベクトル
-        // 端点から延長方向へ十分長い線分（半直線の代わり）。公共座標（数十万m）でも届く長さにする
-        const RAY = 1e8;
-        const rx2 = targetPt.x + ux * RAY, ry2 = targetPt.y + uy * RAY;
-        const minGap = len * 1e-9;
-
-        let closestPt = null;
-        let minT = Infinity;
-
-        // 境界: 線・長方形・ポリライン・円・円弧（円弧は描かれている範囲のみ）
-        entities.forEach(other => {
-            if(e === other || !isVisible(other)) return;
-            intersectSegWithEntity(targetPt.x, targetPt.y, rx2, ry2, other).forEach(pt => {
-                const t = (pt.x - targetPt.x) * ux + (pt.y - targetPt.y) * uy; // 端点からの距離
-                if(t > minGap && t < minT) { minT = t; closestPt = pt; }
-            });
-        });
-
-        if(closestPt) {
-            if(!extendedCount) saveUndo(); // 伸ばす線があるときだけ（何も変わらないのに「元に戻す」が1回増えないように）
-            if(isP1) { e.x1 = closestPt.x; e.y1 = closestPt.y; }
-            else { e.x2 = closestPt.x; e.y2 = closestPt.y; }
-            delete e.bbox;
-            _bumpGeomEpoch();
-            extendedCount++;
-        }
-    });
-
-    if(extendedCount > 0) {
-        addCommandLog(`-> ${extendedCount} 本の線を延長しました`);
-        render();
-    }
-}
-window.executeExtend = executeExtend;
+// トリム（TRIM）・延長（EXTEND）は cad-trim.js
 
 function isPointOnSegment(px, py, x1, y1, x2, y2, tol = 0.001) { return distPointToSeg(px, py, x1, y1, x2, y2) <= tol; }
 
@@ -643,7 +574,7 @@ function processCommand(cmdText) {
         cmdState.mode = 'WAITING_EXTEND';
         setPrompt('延長: 延長したい線をなぞってください');
         setActiveTool('EXTEND');
-        addCommandLog('-> 延長: 線をスワイプ（ドラッグ）して一番近い交点まで延長します');
+        addCommandLog('-> 延長: 線分・円弧・ポリラインの端の近くを押すかなぞると、次にぶつかる線まで延長します');
     }
     else if(cmd==='L'||cmd==='LINE') { cmdState.mode='WAITING_LINE_P1'; setPrompt('1点目:'); setActiveTool('LINE'); addCommandLog('-> 1点目を指定'); lineStart(); } // タッチは ☑確定 で引く・↶ 1つ戻す（cad-line.js）
     else if(cmd==='C'||cmd==='CIRCLE') {

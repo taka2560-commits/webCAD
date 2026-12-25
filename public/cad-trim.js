@@ -1,5 +1,6 @@
-// ===== Web CAD トリム（交わる所の間だけを消す） =====
-// cad-trim.js - 線分・ポリライン・長方形・円・円弧のトリム（v5.72。以前は線分だけで、ほかの図形は図形ごと消えていた）
+// ===== Web CAD トリム・延長 =====
+// cad-trim.js - 線分・ポリライン・長方形・円・円弧のトリム（交わる所の間だけを消す。v5.72。以前は線分だけで、ほかの図形は図形ごと消えていた）
+//               線分・開いたポリライン・円弧の延長（v5.73。以前は線分だけ）
 //   1. 図形を「始点からの長さ u」で表す（折れ線は道のり、円・円弧は弧の長さ）
 //   2. ほかの図形と交わる所の u を並べる（trimCuts）
 //   3. 触った所を含む区間だけを抜いて、残りを図形にする（trimKeepRanges・trimPieces）
@@ -156,32 +157,39 @@ function trimPieces(e, S, ranges) {
         return n;
     });
 }
-// なぞった線 path が図形 S に触れた所 { hits: [u…], d }（触れていなければ null）。tap: 押しただけ（近くの図形も見る）
-function _trimTouched(e, S, path, tolWcs, tap) {
+// なぞった線 path が図形 S に触れた所 { hits: [u…], d }（触れていなければ null）。near: 横切っていなくても、近くを通った折れ線も見る
+function _trimTouched(e, S, path, tolWcs, near) {
     const hit = [];
     for(let i = 1; i < path.length; i++) _trimSegHits(S, path[i - 1].x, path[i - 1].y, path[i].x, path[i].y, hit);
     if(hit.length) return { hits: hit.map((h) => h.u), d: 0 };
-    if(!tap && S.path && e.type !== 'LINE') return null; // なぞったとき、折れ線は横切ったものだけ
+    if(!near && S.path && e.type !== 'LINE') return null; // トリムでなぞったとき、折れ線は横切ったものだけ
     let best = null;
     path.forEach((p) => { const q = trimParam(S, p.x, p.y); if(q.d <= tolWcs && (!best || q.d < best.d)) best = q; });
     return best && { hits: [best.u], d: best.d };
 }
 
-// 指定されたパス（なぞった線・押した点）に触れた図形を、交わる所の間だけ消す
-function executeTrim(trimPath) {
-    if(!trimPath || trimPath.length === 0) return;
+// なぞった線・押した点 path に触れた図形 { tap, seen（見えている図形）, jobs: [{ e, S, hits, d }] }。px: 近いとみなす幅（画面の点）
+function _trimPick(path, px, near) {
     const seen = entities.filter((e) => e && (e.layer === undefined || !layers[e.layer] || layers[e.layer].visible) && !e.hidden);
-    const scale = view.scale || 1, tolWcs = 15 / scale, p0 = trimPath[0], tap = trimPath.every((p) => Math.hypot(p.x - p0.x, p.y - p0.y) * scale <= 4);
-    const X = trimPath.map((p) => p.x), Y = trimPath.map((p) => p.y), x0 = Math.min(...X) - tolWcs, x1 = Math.max(...X) + tolWcs, y0 = Math.min(...Y) - tolWcs, y1 = Math.max(...Y) + tolWcs;
-    let jobs = [];
+    const scale = view.scale || 1, tolWcs = px / scale, p0 = path[0], tap = path.every((p) => Math.hypot(p.x - p0.x, p.y - p0.y) * scale <= 4);
+    const X = path.map((p) => p.x), Y = path.map((p) => p.y), x0 = Math.min(...X) - tolWcs, x1 = Math.max(...X) + tolWcs, y0 = Math.min(...Y) - tolWcs, y1 = Math.max(...Y) + tolWcs;
+    const jobs = [];
     seen.forEach((e) => {
         if(!TRIM_EDGES.has(e.type)) return;
         const b = e.bbox || calcBBox(e);
         if(b.maxX < x0 || b.minX > x1 || b.maxY < y0 || b.minY > y1) return;
         const S = trimShape(e);
-        const t = S && _trimTouched(e, S, tap ? [p0] : trimPath, tolWcs, tap);
+        const t = S && _trimTouched(e, S, tap ? [p0] : path, tolWcs, tap || near);
         if(t) jobs.push({ e, S, hits: t.hits, d: t.d });
     });
+    return { tap, seen, jobs, p0, tolWcs };
+}
+
+// 指定されたパス（なぞった線・押した点）に触れた図形を、交わる所の間だけ消す
+function executeTrim(trimPath) {
+    if(!trimPath || trimPath.length === 0) return;
+    const { tap, seen, p0, tolWcs, jobs: found } = _trimPick(trimPath, 15, false);
+    let jobs = found;
     if(tap && jobs.length > 1) jobs = [jobs.reduce((a, b) => (b.d < a.d ? b : a))]; // 押しただけなら、一番近い1つだけ（近くの線まで消さない）
     if(!jobs.length) {
         if(seen.some((e) => e.type === 'ELLIPSE' && _trimNearEllipse(e, p0, tolWcs))) addCommandLog('-> 楕円はトリムできません（相手の線を切ることはできます）');
@@ -198,3 +206,63 @@ function executeTrim(trimPath) {
 }
 function _trimNearEllipse(e, p, tol) { const q = _ellNearest(e, p.x, p.y); return Math.hypot(q.x - p.x, q.y - p.y) <= tol; }
 window.executeTrim = executeTrim;
+
+// ===== 延長 =====
+// 開いた図形 e の端（end: 0 始点・1 終点）を、伸ばした先で最初にぶつかる点。無ければ null
+//   線分・ポリライン: 端の辺をまっすぐ／円弧: 同じ円に沿って（もう一方の端まで）
+function trimExtendTo(e, S, end, others) {
+    const rest = others.filter((o) => o !== e);
+    if(!S.path) {
+        const a = end ? S.start + S.dir * S.total / S.r : S.start, round = 2 * Math.PI * S.r; // 端から外へ向かって、円を1周する道のり
+        const C = trimCuts({ type: 'CIRCLE', cx: S.c.x, cy: S.c.y, radius: S.r }, { c: S.c, r: S.r, start: a, dir: end ? S.dir : -S.dir, closed: true, total: round }, rest), same = _trimTol().same;
+        const hit = C.find((q) => q.u > same && q.u < round - S.total - same);
+        return hit ? { x: hit.p.x, y: hit.p.y } : null;
+    }
+    const P = end ? S.P : S.P.slice().reverse(), z = P[P.length - 1];
+    let k = P.length - 2;
+    while(k > 0 && P[k].x === z.x && P[k].y === z.y) k--; // 端に同じ点が続いていたら、その手前の点からの向き
+    const L = Math.hypot(z.x - P[k].x, z.y - P[k].y);
+    if(!(L > 0)) return null;
+    if(k > 0) rest.push({ type: 'PLINE', closed: false, points: P.slice(0, k + 1) }); // 自分のほかの辺にもぶつかる
+    let far = 0; // 一番遠い図形まで届く長さ（長すぎる線にすると、交点の桁が落ちる）
+    rest.forEach((o) => { if(!TRIM_EDGES.has(o.type)) return; const b = o.bbox || calcBBox(o), d = Math.max(Math.abs(b.minX - z.x), Math.abs(b.maxX - z.x)) + Math.max(Math.abs(b.minY - z.y), Math.abs(b.maxY - z.y)); if(d > far && isFinite(d)) far = d; });
+    if(!(far > 0)) return null;
+    const ray = { type: 'LINE', x1: z.x, y1: z.y, x2: z.x + (z.x - P[k].x) / L * far * 1.01, y2: z.y + (z.y - P[k].y) / L * far * 1.01 };
+    const hit = trimCuts(ray, trimShape(ray), rest)[0];
+    return hit ? { x: hit.p.x, y: hit.p.y } : null;
+}
+// なぞった線・押した点に近い方の端を、次にぶつかる線まで伸ばす
+function executeExtend(extendPath) {
+    if(!extendPath || extendPath.length === 0) return;
+    const { tap, seen, jobs: found } = _trimPick(extendPath, 20, true);
+    let jobs = found.filter((j) => !j.S.closed);
+    if(tap && jobs.length > 1) jobs = [jobs.reduce((a, b) => (b.d < a.d ? b : a))]; // 押しただけなら、一番近い1つだけ
+    const done = [];
+    jobs.forEach((j) => { // 全部を伸ばす前の形で計算してから、まとめて動かす
+        const ends = new Set((j.e.type === 'LINE' ? j.hits.slice(0, 1) : j.hits).map((u) => (u < j.S.total / 2 ? 0 : 1)));
+        const w = Object.assign({}, j.e), rest = seen.filter((o) => o !== j.e); // 円弧の両端を一度に伸ばすときは、先に伸ばした端までで止める（行き違わないように）
+        ends.forEach((end) => {
+            const p = trimExtendTo(w, trimShape(w), end, rest);
+            if(!p) return;
+            if(w.type === 'ARC') w[end ? 'endAngle' : 'startAngle'] = normalizeAngle(Math.atan2(p.y - w.cy, p.x - w.cx));
+            done.push({ e: j.e, end, p });
+        });
+    });
+    if(!done.length) {
+        if(jobs.length) addCommandLog('-> 伸ばした先に、ぶつかる線がありません');
+        else if(found.length) addCommandLog('-> 円や閉じた形は延長できません（線分・円弧・開いたポリラインの端を押してください）');
+        render();
+        return;
+    }
+    saveUndo();
+    done.forEach(({ e, end, p }) => {
+        if(e.type === 'LINE') { e[end ? 'x2' : 'x1'] = p.x; e[end ? 'y2' : 'y1'] = p.y; }
+        else if(e.type === 'ARC') e[end ? 'endAngle' : 'startAngle'] = normalizeAngle(Math.atan2(p.y - e.cy, p.x - e.cx));
+        else e.points[end ? e.points.length - 1 : 0] = { x: p.x, y: p.y };
+        delete e.bbox; delete e._hits;
+    });
+    _bumpGeomEpoch();
+    addCommandLog(`-> ${done.length}本の線を延長しました`);
+    render();
+}
+window.executeExtend = executeExtend;

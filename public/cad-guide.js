@@ -581,7 +581,7 @@ const GUIDE_HINTS = [
         { modes: ['SELECT'], text: '回す図形をタップ' }, { modes: ['BASE'], text: '回転の中心をタップ' }, { modes: ['REF1', 'REF2', 'DEST'], text: '角度を決める点をタップ（角度はパネルで数値でも入れられます）' }] },
     { key: 'ERASE', title: '✖ 削除', prefix: 'WAITING_ERASE_', steps: [{ modes: ['SELECT'], text: '消す図形をタップ（戻すときは ↩）' }] },
     { key: 'TRIM', title: '✂ トリム', prefix: 'WAITING_TRIM', steps: [{ modes: [''], text: { touch: '消したい部分を指でなぞります（交わる線の間が消えます）。終わるときは左の「トリム」をもう一度', pc: '消したい部分をクリック（ドラッグでなぞると、まとめて）。交わる線の間が消えます。Shift を押しながらで延長。右クリックで終了' } }] },
-    { key: 'EXTEND', title: '↗ 延長', prefix: 'WAITING_EXTEND', steps: [{ modes: [''], text: { touch: '伸ばしたい線の端の近くを指でなぞります。終わるときは左の「延長」をもう一度', pc: '伸ばしたい線の端の近くをドラッグでなぞります' } }] },
+    { key: 'EXTEND', title: '↗ 延長', prefix: 'WAITING_EXTEND', steps: [{ modes: [''], text: { touch: '伸ばしたい線の端の近くを、押すか指でなぞります。終わるときは左の「延長」をもう一度', pc: '伸ばしたい線の端の近くをクリック（ドラッグでなぞると、まとめて）。次にぶつかる線まで伸びます。Shift を押しながらでトリム。右クリックで終了' } }] },
     { key: 'OFFSET', title: '◱ オフセット', prefix: 'WAITING_OFFSET_', steps: [
         { modes: ['DIST'], text: 'パネルに距離を入れます' }, { modes: ['SELECT'], text: '平行に写す線をタップ' }, { modes: ['SIDE'], text: 'ずらす側をタップ' }] },
     { key: 'MIRROR', title: '⇋ 鏡像', prefix: 'WAITING_MIRROR_', steps: [

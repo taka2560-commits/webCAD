@@ -1,6 +1,6 @@
 # Antigravity Web CAD
 
-**現在のバージョン: v5.72（2026年12月25日リリース）**
+**現在のバージョン: v5.73（2026年12月25日リリース）**
 
 [![CI](https://github.com/taka2560-commits/webCAD/actions/workflows/ci.yml/badge.svg)](https://github.com/taka2560-commits/webCAD/actions/workflows/ci.yml)
 
@@ -124,7 +124,7 @@
 | **ERASE** | `E` | 削除 |
 | **OFFSET** | `O` | オフセット |
 | **TRIM** | `TR` | トリム（線分・ポリライン・長方形・円・円弧を、交わる所の間だけ消す） |
-| **EXTEND** | `EX` | 延長 |
+| **EXTEND** | `EX` | 延長（線分・円弧・ポリラインの端を、次にぶつかる線まで伸ばす） |
 | **MIRROR** | `MI` | 鏡像 |
 | **SCALE** | `SC` | 尺度変更 |
 | **HALIGN** | `AL`・`ALIGN` | 張り合わせ（図面の中の図形を、別窓で選んだ点と図面の点の組で、回転・移動・縮尺して合わせる） |
@@ -244,7 +244,7 @@ npm install          # 依存ライブラリ（dxf-parser / dxf-writer / libredw
 npm run dev          # 開発サーバー（Service Worker は登録されず、常に最新のコードで動作）
 npm run build        # 本番ビルド（dist/）
 npm run preview      # 本番ビルドの確認（Service Worker・オフライン動作の検証はこちらで）
-npm test             # 自動テスト（1232件。アプリを jsdom 上で実際に動かして確認）
+npm test             # 自動テスト（1236件。アプリを jsdom 上で実際に動かして確認）
 npm run lint         # 構文・未定義変数のチェック
 npm run check        # lint → テスト（計算ゲートを含む）→ 品質のチェック G1 → ビルド → 画面のチェック G2（CI と同じ内容。docs/品質管理ゲート.md）
 ```
@@ -281,8 +281,8 @@ npm run check        # lint → テスト（計算ゲートを含む）→ 品�
   | `cad-geom.js` | 数学・交点計算、タップ判定、外形と空間索引 |
   | `cad-snap.js` | オブジェクトスナップ（点の収集・選択・記号）、次の1点だけの指定、候補の切り替え、2点の中点、相対入力 |
   | `cad-render.js` | 描画の呼び出し管理、描画キャッシュ、ルーペ、図形・軸・補助表示の描画 |
-  | `cad-command.js` | 点入力の補正と各コマンドの処理、オフセット・回転・延長、コマンド解釈 |
-  | `cad-trim.js` | トリム（図形を始点からの長さで表し、交わる所の間だけを抜く） |
+  | `cad-command.js` | 点入力の補正と各コマンドの処理、オフセット・回転、コマンド解釈 |
+  | `cad-trim.js` | トリム（図形を始点からの長さで表し、交わる所の間だけを抜く）・延長 |
   | `cad-line.js` | 線分の点の入れ方（タッチは仮の点と ☑確定、↶ 1つ戻す、長さ0の線を作らない） |
   | `cad-circle.js` | 円の描き方（3点・2点（直径）・接線・接線・半径。仮の円と ☑確定、コマンド欄の 3P・2P・TTR） |
   | `cad-ucs.js` | UCS の登録・管理（決めたら「＋ 登録」、今の UCS の名前、UCS 管理、数値・点・線で作る） |
