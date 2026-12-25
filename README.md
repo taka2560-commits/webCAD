@@ -1,6 +1,6 @@
 # Antigravity Web CAD
 
-**現在のバージョン: v5.73（2026年12月25日リリース）**
+**現在のバージョン: v5.74（2026年12月25日リリース）**
 
 [![CI](https://github.com/taka2560-commits/webCAD/actions/workflows/ci.yml/badge.svg)](https://github.com/taka2560-commits/webCAD/actions/workflows/ci.yml)
 
@@ -53,7 +53,7 @@
 ### 📍 測量
 - **座標一覧**: 測点の検索・タップでその点へ・🗑 で消す、SIMA の読み込み、点名の大きさ（自動・指定）。大きな字で、タブレットや画面いっぱいでは列をそろえた表になります（v5.38.2）。
 - **測点と離れ**（v5.64）: 中心線（線分・ポリライン）に沿った測点（No.＋追加距離）と左右の離れ。点 → 測点、測点 → 点、No.杭・幅杭の一括作成。
-- **設計と実測の比べ**（v5.64）: 点名で突き合わせて、ΔX・ΔY・ずれ・高さの差と、許容差の判定。CSV・PDF で出せます。
+- **設計と実測の比べ**（v5.64）: 点名で突き合わせて、ΔX・ΔY・ずれ・高さの差と、許容差の判定。CSV・PDF で出せます。差の数と矢印を、図面に書くこともできます（v5.74）。
 - **測量計算**: 求積（座標法・地積。坪・ha も）・逆計算・点の追加・交点、**SIMA の座標変換（ヘルマート変換）**と精度。
 - **杭打ちナビ**（現在地 GNSS から・器械点から）、**TS 連携**（ソキア。SDR ファイル、PC・Android の Chrome では USB・Bluetooth の通信で SDR33・SIMA を送受信）、**現在地**（スマホの GNSS を平面直角座標に）、**現場写真・メモ**（図面にピンと写真。写真台帳 PDF）。
 
@@ -244,7 +244,7 @@ npm install          # 依存ライブラリ（dxf-parser / dxf-writer / libredw
 npm run dev          # 開発サーバー（Service Worker は登録されず、常に最新のコードで動作）
 npm run build        # 本番ビルド（dist/）
 npm run preview      # 本番ビルドの確認（Service Worker・オフライン動作の検証はこちらで）
-npm test             # 自動テスト（1236件。アプリを jsdom 上で実際に動かして確認）
+npm test             # 自動テスト（1241件。アプリを jsdom 上で実際に動かして確認）
 npm run lint         # 構文・未定義変数のチェック
 npm run check        # lint → テスト（計算ゲートを含む）→ 品質のチェック G1 → ビルド → 画面のチェック G2（CI と同じ内容。docs/品質管理ゲート.md）
 ```
@@ -303,6 +303,7 @@ npm run check        # lint → テスト（計算ゲートを含む）→ 品�
   | `cad-print.js` | 縮尺印刷・PDF（🖨）: 用紙と縮尺、図面 → 用紙の描画命令（図枠・表題欄・方位記号・縮尺バー）、PDF の書き出し（外部ライブラリなし）、用紙の枠の重ね表示 |
   | `cad-station.js` | 測点と離れ（🛣）: 中心線に沿った長さと離れの計算（`stationProject`・`stationPoint`）、「No.3+12.345」の読み書き、No.杭の一括作成、パネル |
   | `cad-compare.js` | 設計と実測の比べ（⚖）: 点名で対応（`compareMatch`）、差・判定・まとめ、CSV・PDF |
+  | `cad-compare-put.js` | 設計と実測の差を図面に書く（矢印・ΔX・ΔY・距離・ΔH・凡例） |
   | `cad-layout-print.js` | レイアウトの PDF: ビューポートごとの描き方（`layoutPrintJob`）を作り、`cad-print.js` の `printCompose` で PDF にする |
   | `cad-underlay.js` | 背景地図（地理院タイル。平面直角座標 → 緯度経度 → タイル、タイルごとのアフィン変換）と下絵の画像（2点で合わせる・端末に保存）。図形の下に描く |
   | `cad-photo.js` | 現場写真・メモ（📷）: ピン（図形 `PIN`）・メモ・写真（IndexedDB に JPEG）・ピンのタップ・写真台帳 PDF |

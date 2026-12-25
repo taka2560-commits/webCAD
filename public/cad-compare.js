@@ -2,7 +2,7 @@
 // cad-compare.js - 「⚖ 設計と実測」パネル（v5.64）。設計の点と実測の点を点名で対応させ、ずれ（ΔX・ΔY・距離・ΔH）を表にする。
 //   設計・実測のそれぞれを、図面の測点か、ファイル（SIMA、または「点名,X,Y,Z」の CSV）から選ぶ。
 //   ずれは 実測 − 設計。数は mm（0.1mm まで）。距離が許容差を超えた点に ✕ を付け、図面の上にも赤い輪で出す。
-//   表は CSV・PDF に出せる。図面は変えない（見るだけ）。
+//   表は CSV・PDF に出せる。差を図面に書くのは cad-compare-put.js（書くまで図面は変えない）。
 // 計算の値は測量座標（X が北・Y が東、m）。図面が mm でも m で比べる。
 
 const COMPARE_TITLE = '⚖ 設計と実測';
@@ -217,8 +217,9 @@ function _cmpUpdate() {
     if(res.onlyDesign.length) html += `<div class="cogo-note">設計だけ（実測に無い） ${res.onlyDesign.length}点: ${_cmpNameList(res.onlyDesign)}</div>`;
     if(res.onlyMeas.length) html += `<div class="cogo-note">実測だけ（設計に無い） ${res.onlyMeas.length}点: ${_cmpNameList(res.onlyMeas)}</div>`;
     if(res.dupDesign || res.dupMeas) html += `<div class="cogo-note" style="color:#ffcc00;">⚠ 同じ点名が重なっています（設計 ${res.dupDesign}・実測 ${res.dupMeas}）。初めの点で比べました。</div>`;
-    if(st.n) html += '<div class="cogo-btns"><button class="prop-btn" onclick="compareExportCsv()">📄 CSV で出す</button><button class="prop-btn" onclick="compareExportPdf()">📄 PDF で出す</button></div>';
+    if(st.n) html += '<div class="cogo-btns"><button class="prop-btn" onclick="compareExportCsv()">📄 CSV で出す</button><button class="prop-btn" onclick="compareExportPdf()">📄 PDF で出す</button></div>' + comparePutHtml(c.tol);
     box.innerHTML = html;
+    comparePutRefresh();
 }
 // 表の行をタップ: その点（設計の位置）を画面の中央に
 window.compareZoom = function(i) {
@@ -306,7 +307,7 @@ function drawCompareOverlay() {
     if(!_cmpPanelShown() || !_cmp.res) return;
     const rows = _cmpSortedRows(_cmp.res);
     if(!rows.length || rows.length > 5000) return;
-    const tol = _cmpTol() > 0;
+    const tol = _cmpTol() > 0, draft = drawComparePutPreview();
     ctx.save();
     ctx.setLineDash([]); ctx.lineWidth = 2; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
     rows.forEach((r, i) => {
@@ -315,7 +316,7 @@ function drawCompareOverlay() {
         const col = r.over ? '#ff5a5a' : (tol ? '#00ff88' : '#00ffff');
         ctx.strokeStyle = col; ctx.fillStyle = col;
         ctx.beginPath(); ctx.arc(s.x, s.y, focus ? 11 : (r.over ? 8 : 5), 0, Math.PI * 2); ctx.stroke();
-        if(r.over || focus) ctx.fillText(`${r.over ? '✕ ' : ''}${r.name} ${cogoFix(compareMm(r.dS), 1)}mm`, s.x + 12, s.y - 6);
+        if((r.over || focus) && !draft) ctx.fillText(`${r.over ? '✕ ' : ''}${r.name} ${cogoFix(compareMm(r.dS), 1)}mm`, s.x + 12, s.y - 6);
     });
     ctx.restore();
 }
@@ -324,5 +325,5 @@ function drawCompareOverlay() {
 cmdExtRegister({
     command(cmd) { if(cmd === 'COMPARE' || cmd === 'CMP' || cmd === 'HIKAKU') { window.showComparePanel(); return true; } return false; },
     overlay() { drawCompareOverlay(); },
-    drawingReset() { _cmp.focus = -1; _cmp.res = null; if(_cmpPanelShown()) _cmpRender(); }, // 開いたファイルは残す（図面を替えて、同じ実測と比べられるように）
+    drawingReset() { _cmp.focus = -1; _cmp.res = null; _cmpPut.open = false; _cmpPut.ents = null; _cmpPut.h = ''; _cmpPut.name = null; if(_cmpPanelShown()) _cmpRender(); }, // 開いたファイルは残す（図面を替えて、同じ実測と比べられるように）
 });

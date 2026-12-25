@@ -96,6 +96,67 @@ describe('設計と実測の比べ', () => {
         assert.deepEqual(app.errors(), []);
     });
 
+    const put = `entities.filter(e => e.blockName === '実測の差')`;
+    it('図面に差を書く: ΔX・ΔY・距離・ΔH と矢印。超えた点は赤の画層と ×。↩ 1回で戻り、書き直すと入れ替わる（v5.74）', () => {
+        app.eval(`showComparePanel(); compareLoadText('m', 'jissoku.sim', ${JSON.stringify(SIMA)})`);
+        const n0 = app.eval('entities.length'), u0 = app.eval('undoStack.length');
+        app.eval('comparePutToggle()');
+        assert.match(text('cmp-put-note'), /3 点に書きます/); assert.equal(app.eval('_cmpPut.ents.length > 0'), true);
+        assert.equal(app.eval('entities.length'), n0, '下書きでは図面を変えない');
+        app.eval('comparePutWrite()');
+        const T = app.val(`${put}.filter(e => e.type === 'TEXT').map(e => [e.text, layers[e.layer].name])`);
+        ['ΔX +12.0', 'ΔY -5.0', '距離 13.0', 'ΔH +3.0'].forEach((t) => assert.ok(T.some((q) => q[0] === t && q[1] === '実測の差'), t));
+        assert.ok(T.some((q) => q[0] === '距離 20.5 ×' && q[1] === '実測の差_超過'));
+        assert.ok(T.some((q) => /許容差 20 mm/.test(q[0])) && T.some((q) => /矢印は、ずれを \d+ 倍/.test(q[0])));
+        assert.ok(!T.some((q) => q[0] === 'A1'), '設計が図面の測点なら、点名は初めは書かない');
+        assert.equal(app.eval('collectSurveyPoints().length'), 4, '測点は増えない');
+        const n1 = app.eval('entities.length');
+        app.eval(`compareSetTol('25'); comparePutToggle(); comparePutSet('name', true); comparePutSet('h', '0.5'); comparePutSet('mag', '0'); document.getElementById('cmp-put-h').value = '0.5'; document.getElementById('cmp-put-mag').value = '0'; comparePutWrite()`);
+        assert.deepEqual(app.val(`[${put}.some(e => e.type === 'LINE'), ${put}.some(e => layers[e.layer].name === '実測の差_超過'), ${put}.some(e => e.text === 'A1'), ${put}.every(e => e.height === 0.5)]`), [false, false, true, true]);
+        app.eval('undo()'); assert.equal(app.eval('entities.length'), n1);
+        app.eval('undo()'); assert.deepEqual(app.val('[entities.length, undoStack.length]'), [n0, u0]);
+        app.eval(`_cmpPut.name = null; _cmpPut.h = ''; _cmpPut.mag = ''`);
+        assert.deepEqual(app.errors(), []);
+    });
+
+    it('図面に差を書く: 超えた点だけ・消す・まちがった欄では何も書かない・隠した画層は出す', () => {
+        app.eval(`showComparePanel(); compareLoadText('m', 'jissoku.sim', ${JSON.stringify(SIMA)}); comparePutToggle(); comparePutOnly('over'); comparePutWrite()`);
+        assert.deepEqual(app.val(`${put}.filter(e => /^距離/.test(e.text || '')).map(e => e.text)`), ['距離 20.5 ×']);
+        app.eval(`layers.find(l => l.name === '実測の差_超過').visible = false; comparePutToggle(); comparePutWrite()`);
+        assert.equal(app.eval(`layers.find(l => l.name === '実測の差_超過').visible`), true);
+        app.eval('comparePutErase()'); assert.equal(app.eval(`${put}.length`), 0); app.eval('undo()'); assert.ok(app.eval(`${put}.length`) > 0);
+        const u = app.eval('undoStack.length');
+        app.eval(`_cmpUpdate(); comparePutToggle(); document.getElementById('cmp-put-h').value = '-1'; comparePutSet('h', '-1'); comparePutWrite()`);
+        app.eval(`comparePutSet('h', ''); document.getElementById('cmp-put-h').value = ''; document.getElementById('cmp-put-mag').value = 'abc'; comparePutSet('mag', 'abc'); comparePutWrite()`);
+        assert.equal(app.eval('undoStack.length'), u);
+        app.eval(`comparePutSet('mag', ''); compareSetTol('999'); comparePutWrite()`); // 超えた点なし
+        assert.equal(app.eval('undoStack.length'), u);
+        app.eval(`compareSetTol('20'); _cmpPut.only = 'all'; _cmpPut.open = false`);
+        assert.deepEqual(app.errors(), []);
+    });
+
+    it('図面に差を書く: DXF に出して読み直しても、数・画層・矢印が残る。印の消えた前の差があれば、消さずに知らせる', () => {
+        app.eval(`showComparePanel(); compareLoadText('m', 'jissoku.sim', ${JSON.stringify(SIMA)}); comparePutToggle(); comparePutWrite()`);
+        const list = `entities.filter(e => /^実測の差/.test((layers[e.layer] || {}).name || '') && e.type === 'TEXT').map(e => layers[e.layer].name + ':' + e.text).sort()`, was = app.val(list);
+        app.eval(`(() => { const keep = window.downloadBlob, B = window.Blob; window.downloadBlob = () => {}; window.Blob = function (p, o) { window.__parts = p; return new B(p, o); }; try { exportDxf(); } finally { window.Blob = B; window.downloadBlob = keep; }
+            window.__t = window.__parts.join(''); entities.length = 0; const p = new window.DxfParser(); registerExtraDxfHandlers(p, window.__t); importDxfData(p.parseSync(window.__t), { skipUndo: true, text: window.__t }); })()`);
+        assert.deepEqual(app.val(list), was); assert.ok(was.length > 10);
+        assert.deepEqual(app.val(`['LINE', 'HATCH'].map(t => entities.filter(e => e.type === t && /^実測の差/.test(layers[e.layer].name)).length)`), [3, 3], '3点（A1・A2・ｐ９）の矢印');
+        const n = app.eval('entities.length');
+        app.eval(`showComparePanel(); if(!_cmpPut.open) comparePutToggle()`);
+        assert.match(text('cmp-put-note'), /DXF などから読んだ図形/);
+        app.eval('comparePutWrite(); undo()'); assert.equal(app.eval('entities.length'), n, '読み込んだ図形は消さない');
+        assert.deepEqual(app.errors(), []);
+    });
+
+    it('図面に差を書く: どの向きの矢印とも、文字は重ならない（UCS を回していても）', () => {
+        const bad = app.val(`(() => { const out = []; for(const a of [0, 0.7]) for(let d = 0; d < 360; d += 3) {
+            const t = d * Math.PI / 180, r = { name: 'P', d: { X: 0, Y: 0 }, dX: 0.02 * Math.cos(t), dY: 0.02 * Math.sin(t), dS: 0.02, dH: 0.001, over: false }, ux = { x: Math.cos(a), y: Math.sin(a) };
+            const E = comparePutEntities([r], { h: 1, mag: 250, w: { name: true, xy: true, s: true, dh: true }, layer: 0, layerOver: 0, ux, notes: [] }).filter((e) => e.gid && e.text !== '矢印は、ずれを 250 倍にして描いています'), l = E.find((e) => e.type === 'LINE');
+            E.filter((e) => e.type === 'TEXT').forEach((e) => { const w = _cogoTextW(e.text, 1), s = e.halign === 'left' ? 1 : -1; for(let k = 0; k <= 50; k++) { const x = l.x2 * k / 50 - e.x, y = l.y2 * k / 50 - e.y, u = (x * ux.x + y * ux.y) * s, v = -x * ux.y + y * ux.x; if(u > 0 && u < w && Math.abs(v) < 0.5) { out.push([a, d, e.text]); break; } } }); } return out; })()`);
+        assert.deepEqual(bad, []);
+    });
+
     it('設計もファイルにできる。図面を入れ替えると、前の図面の測点との結果は残さない（開いたファイルは残す）', () => {
         app.eval(`showComparePanel(); compareSetDesignSrc('file'); compareLoadText('d', 'sekkei.csv', 'A1,100,200,10\\nA2,110,200\\n'); compareLoadText('m', 'jissoku.sim', ${JSON.stringify(SIMA)})`);
         assert.match(text('cmp-result'), /対応した点2 点/);

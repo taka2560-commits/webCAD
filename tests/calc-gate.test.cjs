@@ -1326,6 +1326,44 @@ describe('計算ゲート（独立した答えとの照合）', () => {
         closeTo('3-4-5 のずれ', r2.rows[0].dS, 0.005, 1e-15); assert.equal(r2.rows[0].over, true); // 5.0mm > 4.9mm
         assert.equal(W.compareMatch([{ name: 'A', X: 0, Y: 0 }], [{ name: 'A', X: 0.003, Y: -0.004 }], 5).rows[0].over, false); // ちょうど 5.0mm は超えていない
     });
+    // 図面に書いた差: ずれを 0.1mm の整数で決めておき、図面の文字と矢印から逆に読み取った値が、その整数に戻るかを見る
+    it('comparePutEntities・comparePutLines・comparePutMag: 図面に書いた差の数・矢印の向きと長さ・倍率', () => {
+        const g = O.rng(5740);
+        let arrows = 0, longs = 0, texts = 0;
+        try {
+            for(let i = 0; i < 300; i++) {
+                const f = i % 2 ? 1000 : 1, big = i % 3 === 0, n = g.int(1, 10), h = g.pick([0.2, 0.5, 1.6]) * f, a = i % 4 === 0 ? g.u(0, 6) : 0, tol = g.pick([0, 5, 20]);
+                app.eval(`localStorage.setItem('cad_survey_unit', '${f === 1000 ? 'mm' : 'm'}')`);
+                const D = [], M = [], T = [];
+                for(let k = 0; k < n; k++) {
+                    const X = Math.round(g.u(-1, 1) * (big ? 1.5e9 : 1e6)), Y = Math.round(g.u(-1, 1) * (big ? 8e8 : 1e6)), Z = g.int(0, 900000); // 0.1mm の整数
+                    const t = { x: g.r() < 0.15 ? 0 : g.int(-400, 400), y: g.r() < 0.15 ? 0 : g.int(-400, 400), z: g.r() < 0.6 ? g.int(-300, 300) : null };
+                    if(g.r() < 0.05) t.x = g.int(5000, 90000); // 1点だけの大きなまちがい
+                    T.push(Object.assign({ X, Y }, t)); D.push({ name: 'P' + k, X: X / 1e4, Y: Y / 1e4, z: Z / 1e4 }); M.push({ name: 'P' + k, X: (X + t.x) / 1e4, Y: (Y + t.y) / 1e4, z: t.z === null ? null : (Z + t.z) / 1e4 });
+                }
+                const r = app.val(`(() => { const R = compareMatch(${JSON.stringify(D)}, ${JSON.stringify(M)}, ${tol}).rows, mag = comparePutMag(R.map((r) => r.dS * ${f}), ${h}); return { mag, over: R.map((r) => r.over), ents: comparePutEntities(R, { h: ${h}, mag, w: { name: true, xy: true, s: true, dh: true }, layer: 1, layerOver: 2, ux: { x: ${Math.cos(a)}, y: ${Math.sin(a)} }, notes: [] }) }; })()`);
+                // 倍率: 1・2・5×10^k。9割の点の矢印が文字の5倍に収まり、1つ上の倍率なら超える
+                const S = T.map((t) => Math.hypot(t.x, t.y) / 1e4 * f).filter((v) => v > 0).sort((p, q) => p - q);
+                if(S.length) { const q = S[Math.ceil(S.length * 0.9) - 1], e = Math.floor(Math.log10(r.mag) + 1e-9), m = Math.round(r.mag / 10 ** e), up = { 1: 2, 2: 2.5, 5: 2 }[m]; assert.ok(up, `倍率 ${r.mag}`); assert.ok(r.mag === 1 || q * r.mag <= h * 5 * (1 + 1e-6), `倍率が大きすぎる ${i}`); assert.ok(q * r.mag * up > h * 5 * (1 - 1e-6), `倍率が小さすぎる ${i}`); } else assert.equal(r.mag, 1);
+                T.forEach((t, k) => {
+                    const gid = r.ents.find((e) => e.text === 'P' + k || e.text === 'P' + k + ' ×').gid, E = r.ents.filter((e) => e.gid === gid), read = (key) => { const e = E.find((q) => q.type === 'TEXT' && q.text.startsWith(key + ' ')); return e ? e.text.slice(key.length + 1) : null; };
+                    const want = (v) => (v > 0 ? '+' : '') + (v / 10).toFixed(1).replace(/^-0\.0$/, '0.0'), dist = Math.hypot(t.x, t.y), frac = Math.abs((dist % 1) - 0.5);
+                    assert.equal(read('ΔX'), want(t.x), `ΔX ${i}/${k}`); assert.equal(read('ΔY'), want(t.y), `ΔY ${i}/${k}`); assert.equal(read('ΔH'), t.z === null ? null : want(t.z), `ΔH ${i}/${k}`);
+                    if(frac > 1e-3) { const over = tol > 0 && Math.round(dist) > tol * 10; assert.equal(read('距離'), (Math.round(dist) / 10).toFixed(1) + (over ? ' ×' : ''), `距離 ${i}/${k}`); assert.ok(E.every((e) => e.layer === (over ? 2 : 1)), `画層 ${i}/${k}`); }
+                    texts++;
+                    const L = E.filter((e) => e.type === 'LINE'), head = E.find((e) => e.type === 'HATCH');
+                    if(dist === 0) { assert.equal(L.length + (head ? 1 : 0), 0); return; }
+                    const px = t.Y / 1e4 * f, py = t.X / 1e4 * f, full = dist / 1e4 * f * r.mag, len = Math.min(full, h * 12), z = L[L.length - 1], eps = 1e-6 * f; // 図面の x は東（Y）・y は北（X）
+                    closeTo('矢印の始点', Math.hypot(L[0].x1 - px, L[0].y1 - py), 0, eps, { i, k });
+                    closeTo('矢印の先', Math.hypot(z.x2 - (px + t.y / dist * len), z.y2 - (py + t.x / dist * len)), 0, eps, { i, k });
+                    closeTo('矢じりの先', Math.hypot(head.target.points[0].x - z.x2, head.target.points[0].y - z.y2), 0, eps, { i, k });
+                    assert.equal(L.length, full > h * 12 ? 2 : 1, `途中を切る ${i}/${k}`); arrows++; if(L.length === 2) longs++;
+                });
+                assert.equal(r.ents.some((e) => e.type === 'TEXT' && /途中が切れた/.test(e.text)), r.ents.filter((e) => e.type === 'LINE').length > r.ents.filter((e) => e.type === 'HATCH').length, '凡例の断り書き');
+            }
+        } finally { app.eval(`localStorage.setItem('cad_survey_unit', 'm')`); }
+        assert.ok(arrows > 1000 && longs > 20 && texts > 1000, JSON.stringify([arrows, longs, texts]));
+    });
     it('cogoTsubo・cogoHectare・cogoAreaUnitText: 坪（地積 × 0.3025・0.01坪未満は切り捨て）と ha（地積 ÷ 10000）', () => {
         [['100.00', '30.25', '0.0100'], ['330.57', '99.99', '0.033057'], ['3.30', '0.99', '0.00033'], ['3.31', '1.00', '0.000331'], ['0.00', '0.00', '0.0000'], ['1234', '373.28', '0.1234'],
             ['12345.67', '3734.56', '1.234567'], ['10000', '3025.00', '1.0000'], ['0.05', '0.01', '0.000005'], ['991.73', '299.99', '0.099173'], ['991.74', '300.00', '0.099174']]
@@ -1421,7 +1459,7 @@ describe('計算ゲート（独立した答えとの照合）', () => {
         'editXform', 'editXformPoint', 'editXformAngle', 'editRotateXform', 'editScaleXform', 'editMirrorXform', 'editMoveXform',
         'parseSdr', 'stakeFromStation', '_stakeTsData', '_stakeTsHtml',
         'stationPath', 'stationLength', 'stationProject', 'stationPoint', 'stationFormat', 'stationParse', 'stationPegList',
-        'compareMatch', 'compareMm', 'cogoTsubo', 'cogoHectare', 'cogoAreaUnitText',
+        'compareMatch', 'compareMm', 'comparePutMag', 'comparePutLines', 'comparePutEntities', 'cogoTsubo', 'cogoHectare', 'cogoAreaUnitText',
         'entityLength', 'entityAreaRaw', 'arcSpan', 'lineAzimuth',
         'arcSegCount', 'expandBulgeVertices', 'arcExtremePoints', 'calcBBox',
         'pcPolarDelta', 'pcPointToward', 'pcSegHitsRect',
@@ -1433,10 +1471,12 @@ describe('計算ゲート（独立した答えとの照合）', () => {
         cogoAreaLabelEntity: '辺長・面積の文字を図面に置く（値は cogoAreaTable で照合済み）',
         compareParsePoints: 'ファイルの文字 → 点（計算はしない。compare.test.cjs で読み方を確認）',
         compareCsv: '比べた表の CSV の文字（値は compareMatch で照合済み。compare.test.cjs で書式を確認）',
+        comparePutHtml: 'パネルの HTML（計算はしない）',
+        comparePutRefresh: 'パネルの説明と下書きの更新（値は comparePutEntities で照合済み）',
         comparePdfDoc: '比べた表の PDF（値は compareMatch で照合済み。compare.test.cjs で確認）',
     };
-    const FILES = ['cad-trim.js', 'cad-pc.js', 'cad-quickprops.js', 'cad-cogo.js', 'cad-helmert.js', 'cad-helmert-rev.js', 'cad-circle.js', 'cad-geom.js', 'cad-survey.js', 'cad-editgeom.js', 'cad-sdr.js', 'cad-stake.js', 'cad-view.js', 'cad-station.js', 'cad-compare.js'];
-    const NAME_RE = /^(trim[A-Z]\w*|pc(Polar|Point|Seg)|entity(Length|Area)|arcSpan|lineAzimuth|cogo(Inverse|Polar|Az|Intersect|Area|LandArea|SelfIntersects|Tsubo|Hectare)|station(Path|Length|Project|Point|Format|Parse|Peg)|compare(Match|Mm|Parse|Csv|Pdf)|helm(Solve|Apply|PointSigma|LeaveOneOut|IsExtrapolated|Reverse)|circle(From|TanTan)|circumcenter|intersect|distPointToSeg|polygonArea|latLonTo|jprcsTo|surveyToWcs|wcsToSurvey|ucsToWcs|wcsToUcs|edit(Xform|Rotate|Scale|Mirror|Move)|sdr.*(Coord|Calc|Compute|Reduce)|_?stake.*(Ts|Station|Calc))/;
+    const FILES = ['cad-trim.js', 'cad-pc.js', 'cad-quickprops.js', 'cad-cogo.js', 'cad-helmert.js', 'cad-helmert-rev.js', 'cad-circle.js', 'cad-geom.js', 'cad-survey.js', 'cad-editgeom.js', 'cad-sdr.js', 'cad-stake.js', 'cad-view.js', 'cad-station.js', 'cad-compare.js', 'cad-compare-put.js'];
+    const NAME_RE = /^(trim[A-Z]\w*|pc(Polar|Point|Seg)|entity(Length|Area)|arcSpan|lineAzimuth|cogo(Inverse|Polar|Az|Intersect|Area|LandArea|SelfIntersects|Tsubo|Hectare)|station(Path|Length|Project|Point|Format|Parse|Peg)|compare(Match|Mm|Parse|Csv|Pdf|Put)|helm(Solve|Apply|PointSigma|LeaveOneOut|IsExtrapolated|Reverse)|circle(From|TanTan)|circumcenter|intersect|distPointToSeg|polygonArea|latLonTo|jprcsTo|surveyToWcs|wcsToSurvey|ucsToWcs|wcsToUcs|edit(Xform|Rotate|Scale|Mirror|Move)|sdr.*(Coord|Calc|Compute|Reduce)|_?stake.*(Ts|Station|Calc))/;
     // トリム: 図形の上に細かく点を打ち、「触った点から、その点までの間に、ほかの図形との交わりが無い」点だけが消えているかを、点ごとに数えて照合
     it('トリム: 線分・ポリライン・長方形・円・円弧を、交わる所の間だけ消す（点を打って数える別のやり方で照合）', () => {
         const R = O.rng(5720), TAU = 2 * Math.PI, kinds = ['LINE', 'PLINE', 'PLINEC', 'RECTANG', 'CIRCLE', 'ARC', 'ARCR'], seen = {};
