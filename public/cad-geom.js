@@ -94,6 +94,13 @@ function intersectSegWithEntity(x1, y1, x2, y2, other) {
         });
         return out;
     }
+    if(other.type === 'ELLIPSE') { // 楕円の向き・縦横の比で割って、半径 1 の円にして解く（v5.72）
+        if(!(other.rx > 0 && other.ry > 0)) return out;
+        const c = Math.cos(other.rotation || 0), s = Math.sin(other.rotation || 0);
+        const to = (x, y) => { const dx = x - other.cx, dy = y - other.cy; return { x: (dx * c + dy * s) / other.rx, y: (dy * c - dx * s) / other.ry }; };
+        const a = to(x1, y1), b = to(x2, y2);
+        return intersectSegCircle(a.x, a.y, b.x, b.y, 0, 0, 1).map(p => ({ x: other.cx + p.x * other.rx * c - p.y * other.ry * s, y: other.cy + p.x * other.rx * s + p.y * other.ry * c }));
+    }
     boundarySegmentsOf(other).forEach(s => {
         const p = intersectLineLine(x1, y1, x2, y2, s.x1, s.y1, s.x2, s.y2);
         if(p) out.push(p);

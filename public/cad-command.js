@@ -466,144 +466,13 @@ function _plineBarCleanup() {
     if(typeof fitPanelAboveActionbar === 'function') fitPanelAboveActionbar();
 }
 
-// 指定されたパス(線分群)と交差する図形をトリム(カット/単体削除)する
-function executeTrim(trimPath) {
-    if(!trimPath || trimPath.length === 0) return;
-    
-    // 点が1つしかない場合（タップだけの場合）も考慮して疑似パスを作成
-    if(trimPath.length === 1) {
-        trimPath = [trimPath[0], {x: trimPath[0].x + 0.001, y: trimPath[0].y + 0.001}];
-    }
-
-    saveUndo();
-    let trimmedCount = 0;
-    const swipeSegs = [];
-    for(let i = 0; i < trimPath.length - 1; i++) {
-        swipeSegs.push({x1: trimPath[i].x, y1: trimPath[i].y, x2: trimPath[i+1].x, y2: trimPath[i+1].y});
-    }
-    const isVisible = (e) => (e.layer === undefined || !layers[e.layer] || layers[e.layer].visible) && !e.hidden;
-    
-    let newEntities = [];
-    let entitiesToRemove = [];
-
-    // 画面スケールに合わせた判定許容距離 (WCS単位)
-    const tolWcs = 15 / (view.scale || 1.0);
-
-    entities.forEach((e, i) => {
-        if(!isVisible(e)) return;
-        let hitPt = null;
-
-        // 各スワイプセグメントとのヒット判定
-        for(const seg of swipeSegs) {
-            if(e.type === 'LINE') {
-                const pt = intersectLineLine(seg.x1, seg.y1, seg.x2, seg.y2, e.x1, e.y1, e.x2, e.y2);
-                if(pt && isPointOnSegment(pt.x, pt.y, seg.x1, seg.y1, seg.x2, seg.y2) && isPointOnSegment(pt.x, pt.y, e.x1, e.y1, e.x2, e.y2)) {
-                    hitPt = pt; break;
-                }
-                // 厳密な交差がない場合も、スワイプ点が線の近くを通ったかチェック
-                const d1 = distPointToSeg(seg.x1, seg.y1, e.x1, e.y1, e.x2, e.y2);
-                const d2 = distPointToSeg(seg.x2, seg.y2, e.x1, e.y1, e.x2, e.y2);
-                if(d1 <= tolWcs || d2 <= tolWcs) {
-                    hitPt = {x: (seg.x1 + seg.x2)/2, y: (seg.y1 + seg.y2)/2}; break;
-                }
-            } else if(e.type === 'CIRCLE' || e.type === 'ARC') {
-                const pts = intersectSegCircle(seg.x1, seg.y1, seg.x2, seg.y2, e.cx, e.cy, e.radius);
-                if(pts.length > 0) { hitPt = pts[0]; break; }
-                const d1 = Math.abs(dist(seg.x1, seg.y1, e.cx, e.cy) - e.radius);
-                if(d1 <= tolWcs) { hitPt = {x: seg.x1, y: seg.y1}; break; }
-            } else if(e.type === 'PLINE' || e.type === 'RECTANG') {
-                // ポリライン・長方形
-                const pts = (e.type === 'RECTANG') ? [
-                    {x:e.x1, y:e.y1}, {x:e.x2, y:e.y1}, {x:e.x2, y:e.y2}, {x:e.x1, y:e.y2}
-                ] : e.points;
-                if(pts && pts.length > 1) {
-                    for(let k = 0; k < pts.length; k++) {
-                        const pNext = pts[(k + 1) % pts.length];
-                        if(!e.closed && k === pts.length - 1) break;
-                        const pt = intersectLineLine(seg.x1, seg.y1, seg.x2, seg.y2, pts[k].x, pts[k].y, pNext.x, pNext.y);
-                        if(pt && isPointOnSegment(pt.x, pt.y, seg.x1, seg.y1, seg.x2, seg.y2) && isPointOnSegment(pt.x, pt.y, pts[k].x, pts[k].y, pNext.x, pNext.y)) {
-                            hitPt = pt; break;
-                        }
-                    }
-                }
-            }
-        }
-
-        if(!hitPt) return;
-
-        // LINEのトリム処理
-        if(e.type === 'LINE') {
-            // 境界: 線・長方形・ポリライン・円・円弧（円弧は描かれている範囲のみ）
-            // （以前は線と円だけが境界で、長方形やポリラインと交わる線はトリムすると線ごと消えていた）
-            let allIntersections = [];
-            entities.forEach(other => {
-                if(e === other || !isVisible(other)) return;
-                intersectSegWithEntity(e.x1, e.y1, e.x2, e.y2, other).forEach(pt => allIntersections.push(pt));
-            });
-
-            const dx = e.x2 - e.x1, dy = e.y2 - e.y1, len2 = dx*dx + dy*dy;
-            const getT = (p) => len2 > 0 ? ((p.x - e.x1)*dx + (p.y - e.y1)*dy) / len2 : 0;
-
-            allIntersections.push({x: e.x1, y: e.y1}, {x: e.x2, y: e.y2});
-            allIntersections.sort((a, b) => getT(a) - getT(b));
-
-            const uniqueInts = [];
-            for(const pt of allIntersections) {
-                if(uniqueInts.length === 0 || dist(uniqueInts[uniqueInts.length-1].x, uniqueInts[uniqueInts.length-1].y, pt.x, pt.y) > 0.0001) uniqueInts.push(pt);
-            }
-
-            // 他の線との交点が端点以外にない場合 -> 単体削除（消しゴム動作）
-            if(uniqueInts.length <= 2) {
-                entitiesToRemove.push(i);
-                trimmedCount++;
-            } else {
-                const hitT = getT(hitPt);
-                let t1Idx = -1, t2Idx = -1;
-                for(let j = 0; j < uniqueInts.length - 1; j++) {
-                    if(getT(uniqueInts[j]) - 0.001 <= hitT && hitT <= getT(uniqueInts[j+1]) + 0.001) {
-                        t1Idx = j; t2Idx = j + 1; break;
-                    }
-                }
-                if(t1Idx !== -1) {
-                    entitiesToRemove.push(i);
-                    // 残った部分は元の線の属性（画層・色・ブロックのグループ等）を引き継ぐ
-                    const piece = (a, b) => {
-                        const n = Object.assign({}, e, { x1: a.x, y1: a.y, x2: b.x, y2: b.y });
-                        delete n.bbox; delete n.id;
-                        return n;
-                    };
-                    if(t1Idx > 0) newEntities.push(piece(uniqueInts[0], uniqueInts[t1Idx]));
-                    if(t2Idx < uniqueInts.length - 1) newEntities.push(piece(uniqueInts[t2Idx], uniqueInts[uniqueInts.length-1]));
-                    trimmedCount++;
-                } else {
-                    // 万が一ヒット位置が特定できなければ単体削除
-                    entitiesToRemove.push(i);
-                    trimmedCount++;
-                }
-            }
-        } else {
-            // LINE以外（円やポリラインなど）でスワイプヒットした場合はそのまま削除
-            entitiesToRemove.push(i);
-            trimmedCount++;
-        }
-    });
-
-    if(trimmedCount > 0) {
-        entitiesToRemove.sort((a, b) => b - a).forEach(idx => entities.splice(idx, 1));
-        newEntities.forEach(e => entities.push(e));
-        addCommandLog(`-> ${trimmedCount} 個のオブジェクト/セグメントをトリム(消去)しました`);
-        render();
-    }
-}
-
-// なぞって延長する (EXTEND)
+// なぞって延長する (EXTEND)。トリムは cad-trim.js
 function executeExtend(extendPath) {
     if(!extendPath || extendPath.length === 0) return;
     if(extendPath.length === 1) {
         extendPath = [extendPath[0], {x: extendPath[0].x + 0.001, y: extendPath[0].y + 0.001}];
     }
 
-    saveUndo();
     let extendedCount = 0;
     const swipeSegs = [];
     for(let i = 0; i < extendPath.length - 1; i++) {
@@ -652,6 +521,7 @@ function executeExtend(extendPath) {
         });
 
         if(closestPt) {
+            if(!extendedCount) saveUndo(); // 伸ばす線があるときだけ（何も変わらないのに「元に戻す」が1回増えないように）
             if(isP1) { e.x1 = closestPt.x; e.y1 = closestPt.y; }
             else { e.x2 = closestPt.x; e.y2 = closestPt.y; }
             delete e.bbox;
@@ -665,7 +535,6 @@ function executeExtend(extendPath) {
         render();
     }
 }
-window.executeTrim = executeTrim;
 window.executeExtend = executeExtend;
 
 function isPointOnSegment(px, py, x1, y1, x2, y2, tol = 0.001) { return distPointToSeg(px, py, x1, y1, x2, y2) <= tol; }

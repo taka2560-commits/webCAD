@@ -90,6 +90,75 @@ describe('トリム・延長', () => {
             assert.equal(app.eval('entities.length'), 0);
         });
 
+        it('円は、2本の線の間だけ消えて円弧になる。円弧は、残りが2つの円弧に（v5.72。以前は図形ごと消えていた）', () => {
+            setup([{ type: 'CIRCLE', layer: 0, color: '#ff0000', gid: 'b1', cx: 0, cy: 0, radius: 10 }, { type: 'LINE', layer: 0, x1: -20, y1: 0, x2: 20, y2: 0 }]);
+            trimAt(0, 10);
+            const a = app.val(`entities[0]`);
+            assert.deepEqual([a.type, a.color, a.gid, app.eval('entities.length')], ['ARC', '#ff0000', 'b1', 2]);
+            assert.ok(near(app.eval('arcSpan(entities[0])'), Math.PI) && near(app.eval('arcExtremePoints(entities[0], 0).reduce((m, p) => Math.max(m, p.y), -99)'), 0), '下半分が残る');
+            app.eval('entities.length = 0');
+            setup([{ type: 'ARC', layer: 0, cx: 0, cy: 0, radius: 10, startAngle: 0, endAngle: Math.PI, counterclockwise: true }, vbar(-5), vbar(5)].map((e) => (e.type === 'LINE' ? Object.assign(e, { y2: 20 }) : e)));
+            trimAt(0, 10);
+            const s = app.val(`entities.filter(e => e.type === 'ARC').map(e => arcSpan(e))`);
+            assert.ok(s.length === 2 && s.every((v) => near(v, Math.PI / 3)), JSON.stringify(s));
+        });
+
+        it('ポリラインは残りが2本に、長方形・閉じたポリラインは始点をまたいで1本に。どの辺でも切れる（以前、長方形の左の辺は反応しなかった）', () => {
+            setup([{ type: 'PLINE', layer: 0, closed: false, points: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 50 }] }, vbar(20), vbar(30)]);
+            trimAt(25, 0);
+            assert.deepEqual(app.val(`entities.filter(e => e.type === 'PLINE').map(e => e.points.map(p => [p.x, p.y]))`), [[[0, 0], [20, 0]], [[30, 0], [50, 0], [50, 50]]]);
+            app.eval('entities.length = 0');
+            setup([{ type: 'RECTANG', layer: 0, x1: 0, y1: 0, x2: 40, y2: 100 }, { type: 'LINE', layer: 0, x1: -5, y1: 30, x2: 5, y2: 30 }, { type: 'LINE', layer: 0, x1: -5, y1: 70, x2: 5, y2: 70 }]);
+            trimAt(0, 50);
+            const p = app.val('entities[0]');
+            assert.deepEqual([p.type, p.closed, p.x1, p.points.map((q) => [q.x, q.y])], ['PLINE', false, undefined, [[0, 30], [0, 0], [40, 0], [40, 100], [0, 100], [0, 70]]]);
+        });
+
+        it('端がちょうど乗っているだけの線（T字）でも切れる。斜めの線・円・大きい座標でも（計算の丸めで外れない）', () => {
+            for(const [ox, oy] of [[0, 0], [-35123.456, -148765.432]]) for(let k = 0; k < 40; k++) {
+                const a = 0.3 + k * 0.07, L = 100, px = (t) => ox + Math.cos(a) * L * t, py = (t) => oy + Math.sin(a) * L * t, nx = -Math.sin(a) * 10, ny = Math.cos(a) * 10;
+                app.eval('entities.length = 0; undoStack.length = 0');
+                setup([{ type: k % 2 ? 'LINE' : 'PLINE', layer: 0, x1: px(0), y1: py(0), x2: px(1), y2: py(1), points: [{ x: px(0), y: py(0) }, { x: px(1), y: py(1) }] }, ...[1 / 3, 0.7].map((t) => ({ type: 'LINE', layer: 0, x1: px(t), y1: py(t), x2: px(t) + nx, y2: py(t) + ny }))]);
+                trimAt(px(0.5), py(0.5));
+                assert.equal(app.eval('entities.length'), 4, `線 ${k}`);
+                app.eval('entities.length = 0');
+                setup([{ type: 'CIRCLE', layer: 0, cx: ox, cy: oy, radius: 50 }, ...[a, a + 1].map((t) => ({ type: 'LINE', layer: 0, x1: ox + 50 * Math.cos(t), y1: oy + 50 * Math.sin(t), x2: ox + 90 * Math.cos(t), y2: oy + 90 * Math.sin(t) }))]);
+                trimAt(ox + 50 * Math.cos(a + 0.5), oy + 50 * Math.sin(a + 0.5));
+                assert.ok(near(app.eval(`entities[0].type === 'ARC' ? arcSpan(entities[0]) : 0`), 2 * Math.PI - 1, 1e-6), `円 ${k}`);
+            }
+        });
+
+        it('押しただけなら一番近い1つだけ。なぞったら、横切ったものをまとめて。描く順は変えない', () => {
+            setup([Object.assign({}, target, { name: 'A' }), Object.assign({}, target, { name: 'B', y1: 8, y2: 8 }), { type: 'LINE', layer: 0, x1: 40, y1: -30, x2: 40, y2: 30 }]);
+            trimAt(20, 1);
+            assert.deepEqual(app.val('entities.map(e => [e.name || "", e.x1])'), [['A', 40], ['B', 0], ['', 40]]);
+            app.eval('undo(); executeTrim([{ x: 20, y: -30 }, { x: 20, y: 40 }])');
+            assert.deepEqual(app.val('entities.map(e => [e.name || "", e.x1])'), [['A', 40], ['B', 40], ['', 40]]);
+        });
+
+        it('円弧の描かれていない側・何も無い所を押しても、何も変わらず「元に戻す」も増えない。楕円は相手の線だけ切れる', () => {
+            setup([{ type: 'ARC', layer: 0, cx: 0, cy: 0, radius: 100, startAngle: 0, endAngle: Math.PI / 2, counterclockwise: true }]);
+            trimAt(-100, 0); trimAt(300, 300);
+            app.eval('executeExtend([{ x: 300, y: 300 }])');
+            assert.deepEqual(app.val('[entities.length, undoStack.length]'), [1, 0]);
+            app.eval('entities.length = 0');
+            setup([target, { type: 'ELLIPSE', layer: 0, cx: 50, cy: 0, rx: 30, ry: 40, rotation: 0 }]);
+            trimAt(50, 40);
+            assert.deepEqual(app.val('[entities.length, undoStack.length]'), [2, 0]);
+            trimAt(50, 0);
+            assert.ok(hasLine(lines(), 0, 0, 20, 0) && hasLine(lines(), 80, 0, 100, 0), JSON.stringify(lines()));
+        });
+
+        it('8 の字のポリラインは、自分との交点でも切れる。非表示の図形は相手にしない', () => {
+            setup([{ type: 'PLINE', layer: 0, closed: false, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 50, y: 100 }, { x: 50, y: -50 }] }]);
+            trimAt(50, -30);
+            assert.deepEqual(app.val(`entities.map(e => e.points[e.points.length - 1])`), [{ x: 50, y: 0 }]);
+            app.eval('entities.length = 0');
+            setup([target, Object.assign(vbar(50), { hidden: true })]);
+            trimAt(20, 0);
+            assert.equal(app.eval('entities.length'), 1, '相手が無いので線ごと消える');
+        });
+
         it('トリムは元に戻せる', () => {
             setup([target, vbar(30), vbar(70)]);
             trimAt(50, 0);
